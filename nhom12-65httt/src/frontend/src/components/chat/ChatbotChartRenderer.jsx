@@ -215,20 +215,19 @@ export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows =
               ) : effectiveMode === 'pie' ? (
                 <PieChart>
                   <Tooltip
-                    formatter={(val, name) => [formatValue(name, val), name]}
-                    contentStyle={{ borderRadius: 8, fontSize: 12 }}
+                    formatter={(val, name) => [formatValue(valueKeys[0], val), name]}
+                    contentStyle={{ borderRadius: 8, fontSize: 12, maxWidth: 260, whiteSpace: 'normal' }}
                   />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
                   <Pie
                     data={rows}
                     dataKey={valueKeys[0]}
                     nameKey={labelKey}
                     cx="50%"
                     cy="50%"
-                    outerRadius={72}
-                    innerRadius={30}
+                    outerRadius={86}
+                    innerRadius={38}
                     paddingAngle={2}
-                    label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+                    label={({ percent }) => (percent >= 0.05 ? `${(percent * 100).toFixed(0)}%` : '')}
                     labelLine={false}
                   >
                     {rows.map((_, index) => (
