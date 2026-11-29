@@ -14,7 +14,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
-import { BarChart3, Table as TableIcon } from 'lucide-react';
+import { BarChart3, Download, Table as TableIcon } from 'lucide-react';
 import { formatExactVND } from '../../utils/formatters';
 
 const CHART_COLORS = [
@@ -49,6 +49,32 @@ function detectKeys(columns, rows) {
   return { labelKey, valueKeys: valueKeys.length > 0 ? valueKeys : columns.slice(1) };
 }
 
+function escapeCsvCell(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function downloadRowsAsCsv(columns, rows) {
+  if (!columns.length || !rows.length) return;
+  const headerLine = columns.map(escapeCsvCell).join(',');
+  const dataLines = rows.map((row) => columns.map((col) => escapeCsvCell(row[col])).join(','));
+  const csvContent = `\uFEFF${[headerLine, ...dataLines].join('\r\n')}`;
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `chatbot-bi-result-${Date.now()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows = [] }) {
   const [viewMode, setViewMode] = useState(chartType === 'table' ? 'table' : 'chart');
 
@@ -69,21 +95,31 @@ export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows =
         <span className="font-medium">
           Dữ liệu ({rows.length} kết quả)
         </span>
-        <button
-          type="button"
-          onClick={() => setViewMode((m) => (m === 'chart' ? 'table' : 'chart'))}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[#0F766E] hover:bg-teal-100/60 transition-colors"
-        >
-          {viewMode === 'chart' ? (
-            <>
-              <TableIcon className="h-3.5 w-3.5" /> Xem bảng
-            </>
-          ) : (
-            <>
-              <BarChart3 className="h-3.5 w-3.5" /> Xem biểu đồ
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => downloadRowsAsCsv(columns, rows)}
+            title="Tải dữ liệu kết quả dạng CSV (mở bằng Excel)"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-200/70 hover:text-[#0F766E] transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" /> Tải CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode((m) => (m === 'chart' ? 'table' : 'chart'))}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[#0F766E] hover:bg-teal-100/60 transition-colors"
+          >
+            {viewMode === 'chart' ? (
+              <>
+                <TableIcon className="h-3.5 w-3.5" /> Xem bảng
+              </>
+            ) : (
+              <>
+                <BarChart3 className="h-3.5 w-3.5" /> Xem biểu đồ
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="p-2 sm:p-3">
