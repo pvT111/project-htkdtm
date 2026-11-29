@@ -19,6 +19,7 @@ class ListingCardDTO(BaseModel):
     price_segment: str = "trung_cap"
     risk_score: float = 0.0
     completeness_score: float = 0.0
+    matching_score: float = 0.0
     is_active: bool = True
     is_promoted: bool = False
     room_status: str = "con_trong"

@@ -6,6 +6,7 @@ from src.backend.api.dependencies import get_db
 from src.backend.api.schemas.listing import (
     CompareResponse,
     DistrictStatDTO,
+    ListingCardDTO,
     ListingDetailDTO,
     ListingListResponse,
 )
@@ -30,7 +31,7 @@ def get_listings(
     radius_km: Optional[float] = Query(None, gt=0, le=50, description="Bán kính Haversine (km)"),
     sort_by: str = Query(
         "newest",
-        pattern="^(newest|price_asc|price_desc|total_cost_asc|price_per_m2_asc|trust_desc|distance_asc)$",
+        pattern="^(newest|price_asc|price_desc|total_cost_asc|price_per_m2_asc|matching_desc|trust_desc|distance_asc)$",
     ),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
@@ -71,6 +72,34 @@ def compare_listings(
 def get_district_stats(db: Client = Depends(get_db)):
     """Thống kê mặt bằng giá thuê và nguồn cung theo từng quận/huyện."""
     return listing_service.get_district_stats(db=db)
+
+
+@router.get("/{fact_id}/recommendations", response_model=List[ListingCardDTO])
+def get_listing_recommendations(
+    fact_id: str,
+    kind: str = Query("similar", pattern="^(similar|alternative)$"),
+    limit: int = Query(6, ge=1, le=12),
+    db: Client = Depends(get_db),
+):
+    """Đề xuất tin đang hoạt động tương tự hoặc thay thế cho một tin gốc."""
+    return listing_service.get_listing_recommendations(db=db, fact_id=fact_id, kind=kind, limit=limit)
+
+
+@router.post("/recommendations", response_model=List[ListingCardDTO])
+def get_recommendations_from_snapshot(
+    source: ListingCardDTO,
+    kind: str = Query("alternative", pattern="^(similar|alternative)$"),
+    limit: int = Query(6, ge=1, le=12),
+    db: Client = Depends(get_db),
+):
+    """Đề xuất từ snapshot an toàn của tin đã xóa khỏi kho dữ liệu."""
+    return listing_service.get_listing_recommendations(
+        db=db,
+        fact_id=source.fact_id,
+        kind=kind,
+        limit=limit,
+        source_snapshot=source.model_dump(),
+    )
 
 
 @router.get("/{fact_id}", response_model=ListingDetailDTO)
