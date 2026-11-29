@@ -56,10 +56,69 @@ Cột bổ sung so với renter:
 """
 
 
+KNOWN_UNIVERSITIES = [
+    ("bách khoa", "Bách Khoa"),
+    ("thủy lợi", "Thủy Lợi"),
+    ("kinh tế quốc dân", "Kinh Tế Quốc Dân"),
+    ("ngoại thương", "Ngoại Thương"),
+    ("giao thông vận tải", "Giao Thông Vận Tải"),
+    ("công nghiệp", "Công Nghiệp"),
+    ("bưu chính", "Bưu Chính"),
+    ("y hà nội", "Y Hà Nội"),
+    ("quốc gia", "Quốc Gia"),
+    ("sư phạm", "Sư Phạm"),
+    ("thương mại", "Thương Mại"),
+    ("kiến trúc", "Kiến Trúc"),
+    ("xây dựng", "Xây Dựng"),
+    ("mỏ địa chất", "Mỏ"),
+    ("học viện tài chính", "Tài Chính"),
+    ("ngân hàng", "Ngân Hàng"),
+]
+
+KNOWN_DISTRICTS = [
+    "cầu giấy",
+    "đống đa",
+    "hai bà trưng",
+    "thanh xuân",
+    "ba đình",
+    "hoàn kiếm",
+    "hoàng mai",
+    "hà đông",
+    "nam từ liêm",
+    "bắc từ liêm",
+    "tây hồ",
+    "long biên",
+    "gia lâm",
+    "thanh trì",
+    "đông anh",
+]
+
+
+def _extract_max_price_vnd(q: str) -> Optional[int]:
+    """Trích xuất ngưỡng giá tối đa từ câu hỏi tiếng Việt (vd: 'dưới 3 triệu', 'dưới 3.5tr')."""
+    match = re.search(r"(?:dưới|<=|không quá|tối đa|nhỏ hơn)\s*(\d+(?:[.,]\d+)?)\s*(?:triệu|tr|m)\b", q)
+    if match:
+        val = float(match.group(1).replace(",", "."))
+        return int(val * 1_000_000)
+    return None
+
+
 def _generate_fallback_sql_and_insight(query: str, role: str) -> Tuple[str, str, str]:
-    """Tạo câu truy vấn dự phòng thông minh dựa trên từ khóa khi không có API Key."""
+    """Tạo câu truy vấn dự phòng thông minh theo ngữ cảnh & bộ lọc cụ thể từ câu hỏi."""
     q = (query or "").lower()
     tbl = "view_chatbot_admin_analytics" if role == "admin" else "view_chatbot_renter_listings"
+    active_filter = "is_active = true AND COALESCE(is_duplicate, false) = false" if role == "admin" else "1 = 1"
+
+    is_search_intent = any(
+        k in q for k in ["tìm", "gợi ý", "danh sách", "cho tôi", "có phòng", "phòng nào", "thuê phòng", "liệt kê"]
+    )
+    is_stat_intent = any(
+        k in q for k in ["thống kê", "so sánh", "trung bình", "mặt bằng", "tổng số", "cơ cấu", "tỷ lệ", "xu hướng", "biến động"]
+    )
+
+    matched_uni = next((label for kw, label in KNOWN_UNIVERSITIES if kw in q), None)
+    matched_district = next((d for d in KNOWN_DISTRICTS if d in q), None)
+    max_price = _extract_max_price_vnd(q)
 
     if any(k in q for k in ["rủi ro", "tin ảo", "lừa đảo", "báo cáo"]) and role == "admin":
         sql = f"""
@@ -71,11 +130,41 @@ def _generate_fallback_sql_and_insight(query: str, role: str) -> Tuple[str, str,
         """
         chart_type = "table"
         insight = "Thống kê danh sách các tin đăng có chỉ số rủi ro cao hoặc bị báo cáo vi phạm nhiều nhất."
+    elif matched_uni and (is_search_intent or not is_stat_intent):
+        conditions = [active_filter, f"nearest_university ILIKE '%{matched_uni}%'"]
+        if max_price:
+            conditions.append(f"price <= {max_price}")
+        where_clause = " AND ".join(conditions)
+        sql = f"""
+        SELECT title, district, nearest_university, distance_to_university_km, price, area, type_name
+        FROM {tbl}
+        WHERE {where_clause}
+        ORDER BY distance_to_university_km ASC NULLS LAST, price ASC
+        LIMIT 15
+        """
+        chart_type = "table"
+        price_note = f" với giá dưới {max_price // 1_000_000:,} triệu/tháng" if max_price else ""
+        insight = f"Danh sách phòng trọ gần khu vực Đại học {matched_uni}{price_note}, sắp xếp theo khoảng cách gần nhất và giá tăng dần."
+    elif matched_district and (is_search_intent or max_price or not is_stat_intent):
+        conditions = [active_filter, f"district ILIKE '%{matched_district}%'"]
+        if max_price:
+            conditions.append(f"price <= {max_price}")
+        where_clause = " AND ".join(conditions)
+        sql = f"""
+        SELECT title, district, ward, price, area, price_per_m2, type_name
+        FROM {tbl}
+        WHERE {where_clause}
+        ORDER BY price ASC
+        LIMIT 15
+        """
+        chart_type = "table"
+        price_note = f" giá dưới {max_price // 1_000_000:,} triệu/tháng" if max_price else ""
+        insight = f"Danh sách phòng cho thuê tại khu vực {matched_district.title()}{price_note}, sắp xếp theo giá thuê tăng dần."
     elif any(k in q for k in ["đại học", "thủy lợi", "bách khoa", "kinh tế", "quốc gia", "sinh viên", "gần trường"]):
         sql = f"""
         SELECT nearest_university, COUNT(*) AS total_listings, ROUND(AVG(price)) AS avg_price, ROUND(AVG(price_per_m2)) AS avg_price_per_m2
         FROM {tbl}
-        WHERE nearest_university IS NOT NULL AND distance_to_university_km <= 3
+        WHERE {active_filter} AND nearest_university IS NOT NULL AND distance_to_university_km <= 3
         GROUP BY nearest_university
         ORDER BY total_listings DESC
         LIMIT 12
@@ -191,7 +280,7 @@ class ChatbotService:
 
     def _call_gemini_text_to_sql(self, query: str, role: str) -> Tuple[str, str, str]:
         """Gọi Gemini Flash để chuyển câu hỏi tiếng Việt thành SQL + loại biểu đồ + Insight."""
-        table_desc = ADMIN_VIEW_DOCS if role == "admin" else RENTER_VIEW_DOCS
+        table_desc = f"{RENTER_VIEW_DOCS}\n{ADMIN_VIEW_DOCS}" if role == "admin" else RENTER_VIEW_DOCS
         target_view = "view_chatbot_admin_analytics" if role == "admin" else "view_chatbot_renter_listings"
 
         system_instruction = (
@@ -199,15 +288,18 @@ class ChatbotService:
             f"Vai trò người truy vấn: '{role}'.\n"
             f"Bảng/view DUY NHẤT được phép truy vấn là: '{target_view}'. Tuyệt đối không query bảng khác.\n"
             "Nhiệm vụ:\n"
-            "1. Viết đúng 1 câu lệnh SELECT PostgreSQL hợp lệ, tối ưu để trả lời câu hỏi của người dùng.\n"
-            "2. Luôn đặt alias rõ ràng bằng tiếng Anh không dấu (ví dụ: avg_price, total_listings, district).\n"
-            "3. Chọn loại biểu đồ trực quan phù hợp: 'bar', 'line', 'pie', hoặc 'table'.\n"
-            "   - 'bar': So sánh giữa các quận, các loại phòng, đơn giá.\n"
-            "   - 'line': Biến động theo thời gian (tháng, quý, năm).\n"
-            "   - 'pie': Tỷ lệ phần trăm cơ cấu nguồn cung (ít hơn 8 danh mục).\n"
-            "   - 'table': Danh sách chi tiết nhiều cột hoặc thông tin cụ thể.\n"
-            "4. Đưa ra 1-2 câu nhận định ngắn gọn (Insight) giải thích ý nghĩa dữ liệu bằng tiếng Việt.\n"
-            "5. Phản hồi ĐÚNG định dạng JSON sau:\n"
+            "1. Viết đúng 1 câu lệnh SELECT PostgreSQL hợp lệ, trả lời ĐÚNG TRỌNG TÂM câu hỏi người dùng.\n"
+            "2. CHỈ SỬ DỤNG chính xác tên cột có trong Schema bên dưới (tuyệt đối không tự bịa cột như address, room_type, listing_id, landlord_phone).\n"
+            "3. Phân biệt rõ 2 loại câu hỏi:\n"
+            "   - Nếu người dùng muốn TÌM PHÒNG / GỢI Ý PHÒNG cụ thể (ví dụ: 'tìm phòng trọ gần Đại học Bách Khoa', 'phòng quận Cầu Giấy dưới 3 triệu'):\n"
+            "     + Bắt buộc lọc WHERE theo đúng trường/quận/giá/tiện ích được hỏi (dùng ILIKE '%...%' cho nearest_university, district, title).\n"
+            "     + Với role 'admin', thêm điều kiện is_active = true AND COALESCE(is_duplicate, false) = false khi tìm phòng cho thuê.\n"
+            "     + Trả về danh sách phòng cụ thể (SELECT title, district, nearest_university, distance_to_university_km, price, area, type_name...) với chart_type = 'table', KHÔNG GROUP BY thống kê chung chung.\n"
+            "   - Nếu người dùng hỏi THỐNG KÊ / SO SÁNH / TỔNG QUAN / XU HƯỚNG: dùng GROUP BY, AVG, COUNT phù hợp.\n"
+            "4. Luôn đặt alias rõ ràng bằng tiếng Anh không dấu (ví dụ: avg_price, total_listings, district).\n"
+            "5. Chọn loại biểu đồ trực quan phù hợp: 'bar', 'line', 'pie', hoặc 'table'.\n"
+            "6. Đưa ra 1-2 câu nhận định ngắn gọn (Insight) giải thích ý nghĩa dữ liệu bằng tiếng Việt.\n"
+            "7. Phản hồi ĐÚNG định dạng JSON sau:\n"
             '{\n  "sql": "SELECT ...",\n  "chart_type": "bar|line|pie|table",\n  "insight": "..."\n}'
         )
 
@@ -237,8 +329,8 @@ class ChatbotService:
 
         return _generate_fallback_sql_and_insight(query, role)
 
-    def execute_bi_query(self, db: Client, sql: str) -> List[Dict[str, Any]]:
-        """Thực thi câu SQL chỉ đọc qua hàm RPC an toàn trên Supabase (fallback table query nếu RPC chưa tạo)."""
+    def execute_bi_query(self, db: Client, sql: str, raise_on_error: bool = False) -> List[Dict[str, Any]]:
+        """Thực thi câu SQL chỉ đọc qua hàm RPC an toàn trên Supabase."""
         try:
             rpc_res = db.rpc("execute_readonly_bi_query", {"sql_query": sql}).execute()
             if rpc_res.data is not None:
@@ -250,23 +342,31 @@ class ChatbotService:
                     except Exception:
                         pass
         except Exception as rpc_err:
-            logger.warning("Không thể gọi RPC execute_readonly_bi_query (%s). Thử truy vấn trực tiếp view.", rpc_err)
+            logger.warning("Không thể gọi RPC execute_readonly_bi_query (%s).", rpc_err)
+            if raise_on_error:
+                raise
 
-        # Fallback: Nếu môi trường Supabase chưa kịp chạy migrations RPC, fallback an toàn bằng Supabase PostgREST query
         return []
 
     def process_query(self, db: Client, user_query: str, role: str = "renter") -> ChatbotQueryResponse:
         """Quy trình toàn diện: Chuyển ngôn ngữ tự nhiên -> SQL -> AST Guard -> Thực thi DB -> Trả kết quả."""
+        used_ai = False
         if self.is_ai_available:
             raw_sql, chart_type, insight = self._call_gemini_text_to_sql(user_query, role)
+            used_ai = True
         else:
             raw_sql, chart_type, insight = _generate_fallback_sql_and_insight(user_query, role)
 
         # Kiểm duyệt bảo mật AST qua sqlglot
         sanitized_sql = validate_and_sanitize_sql(raw_sql, role=role)
 
-        # Thực thi câu SQL
-        rows = self.execute_bi_query(db, sanitized_sql)
+        # Thực thi câu SQL; nếu SQL do AI sinh ra bị lỗi thực thi trên DB thì tự động fallback
+        try:
+            rows = self.execute_bi_query(db, sanitized_sql, raise_on_error=used_ai)
+        except Exception:
+            fb_sql, chart_type, insight = _generate_fallback_sql_and_insight(user_query, role)
+            sanitized_sql = validate_and_sanitize_sql(fb_sql, role=role)
+            rows = self.execute_bi_query(db, sanitized_sql, raise_on_error=False)
 
         # Trích xuất danh sách cột từ hàng dữ liệu đầu tiên
         columns = list(rows[0].keys()) if rows else []
