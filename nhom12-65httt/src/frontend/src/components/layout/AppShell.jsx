@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { ChatAssistantDrawer } from '../chat/ChatAssistantDrawer';
+import { lazy, Suspense, useState } from 'react';
 import { Footer } from './Footer';
 import { Navbar } from './Navbar';
+
+const ChatAssistantDrawer = lazy(() => import('../chat/ChatAssistantDrawer').then((module) => ({ default: module.ChatAssistantDrawer })));
 
 export function AppShell({ children }) {
   const [chatOpen, setChatOpen] = useState(false);
@@ -11,7 +12,7 @@ export function AppShell({ children }) {
       <Navbar onOpenChat={() => setChatOpen((prev) => !prev)} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
       <Footer />
-      <ChatAssistantDrawer open={chatOpen} onClose={() => setChatOpen(false)} />
+      {chatOpen && <Suspense fallback={null}><ChatAssistantDrawer open onClose={() => setChatOpen(false)} /></Suspense>}
     </div>
   );
 }

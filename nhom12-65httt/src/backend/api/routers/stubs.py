@@ -1,22 +1,26 @@
 from typing import Any, Dict
+
 from fastapi import APIRouter, HTTPException, status
 
-router = APIRouter(prefix="/api", tags=["Integrations (Upcoming)"])
+from src.backend.api.services.natural_search_service import (
+    NaturalSearchRequest,
+    NaturalSearchResponse,
+    parse_natural_search,
+)
+
+router = APIRouter(prefix="/api", tags=["Integrations"])
 
 
 @router.post("/recommendations")
 def recommendations_placeholder(payload: Dict[str, Any]):
-    """Điểm chờ Giai đoạn 4: Hệ thống gợi ý AI (Vector Embedding + Matching Score)."""
+    """Recommendation endpoint retained until vector recommendation is configured."""
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Module Gợi ý AI sẽ được triển khai hoàn chỉnh ở Giai đoạn 4.",
+        detail="Vector recommendations are not configured.",
     )
 
 
-@router.post("/search/natural")
-def natural_search_placeholder(payload: Dict[str, Any]):
-    """Điểm chờ Gói Chức năng 1: Phân tích câu tìm kiếm tiếng Việt tự nhiên qua Gemini."""
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Module Tìm kiếm ngôn ngữ tự nhiên thuộc Gói Chức năng 1.",
-    )
+@router.post("/search/natural", response_model=NaturalSearchResponse)
+def natural_search(payload: NaturalSearchRequest):
+    """Convert a Vietnamese room search into structured listing filters."""
+    return parse_natural_search(payload.query)
