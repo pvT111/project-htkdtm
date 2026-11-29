@@ -71,6 +71,63 @@ def _generate_fallback_sql_and_insight(query: str, role: str) -> Tuple[str, str,
         """
         chart_type = "table"
         insight = "Thống kê danh sách các tin đăng có chỉ số rủi ro cao hoặc bị báo cáo vi phạm nhiều nhất."
+    elif any(k in q for k in ["đại học", "thủy lợi", "bách khoa", "kinh tế", "quốc gia", "sinh viên", "gần trường"]):
+        sql = f"""
+        SELECT nearest_university, COUNT(*) AS total_listings, ROUND(AVG(price)) AS avg_price, ROUND(AVG(price_per_m2)) AS avg_price_per_m2
+        FROM {tbl}
+        WHERE nearest_university IS NOT NULL AND distance_to_university_km <= 3
+        GROUP BY nearest_university
+        ORDER BY total_listings DESC
+        LIMIT 12
+        """
+        chart_type = "bar"
+        insight = "Thống kê số lượng phòng và mặt bằng giá thuê trong bán kính 3km quanh các trường đại học."
+    elif any(k in q for k in ["chính chủ", "môi giới", "người đăng", "poster"]):
+        sql = f"""
+        SELECT poster_type, COUNT(*) AS total_listings, ROUND(AVG(price)) AS avg_price
+        FROM {tbl}
+        GROUP BY poster_type
+        ORDER BY total_listings DESC
+        LIMIT 10
+        """
+        chart_type = "pie"
+        insight = "Cơ cấu nguồn cung và giá thuê trung bình giữa chính chủ, môi giới và nhóm chưa xác định."
+    elif any(k in q for k in ["tiện ích", "điều hòa", "thang máy", "máy giặt", "nóng lạnh", "bếp", "ban công"]):
+        sql = f"""
+        SELECT
+            COUNT(*) AS total_listings,
+            SUM(CASE WHEN has_air_conditioner THEN 1 ELSE 0 END) AS co_dieu_hoa,
+            SUM(CASE WHEN has_water_heater THEN 1 ELSE 0 END) AS co_nong_lanh,
+            SUM(CASE WHEN has_washing_machine THEN 1 ELSE 0 END) AS co_may_giat,
+            SUM(CASE WHEN has_elevator THEN 1 ELSE 0 END) AS co_thang_may,
+            SUM(CASE WHEN has_kitchen THEN 1 ELSE 0 END) AS co_bep,
+            SUM(CASE WHEN has_balcony THEN 1 ELSE 0 END) AS co_ban_cong
+        FROM {tbl}
+        LIMIT 1
+        """
+        chart_type = "table"
+        insight = "Thống kê mức độ phổ biến của các tiện ích thiết yếu trên toàn bộ tin đăng hợp lệ."
+    elif any(k in q for k in ["phân khúc", "bình dân", "trung cấp", "cao cấp"]):
+        sql = f"""
+        SELECT price_segment, COUNT(*) AS total_listings, ROUND(AVG(price)) AS avg_price
+        FROM {tbl}
+        GROUP BY price_segment
+        ORDER BY total_listings DESC
+        LIMIT 10
+        """
+        chart_type = "pie"
+        insight = "Phân bổ nguồn cung nhà thuê theo từng phân khúc giá (bình dân, trung cấp, cao cấp)."
+    elif any(k in q for k in ["xu hướng", "theo tháng", "biến động", "thời gian"]):
+        sql = f"""
+        SELECT year, month, ROUND(AVG(price_per_m2)) AS avg_price_per_m2, COUNT(*) AS total_listings
+        FROM {tbl}
+        WHERE year IS NOT NULL AND month IS NOT NULL AND price_per_m2 > 0
+        GROUP BY year, month
+        ORDER BY year ASC, month ASC
+        LIMIT 24
+        """
+        chart_type = "line"
+        insight = "Biến động đơn giá thuê/m² và số lượng tin đăng qua các tháng."
     elif any(k in q for k in ["mặt bằng", "trung bình", "đơn giá", "m2", "giá"]):
         sql = f"""
         SELECT district, ROUND(AVG(price_per_m2)) AS avg_price_per_m2, COUNT(*) AS total_listings
