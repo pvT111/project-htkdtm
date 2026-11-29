@@ -27,16 +27,32 @@ const QUICK_PROMPTS = [
 
 const ADMIN_QUICK_PROMPT = 'Top 10 tin đăng có rủi ro cao hoặc bị báo cáo';
 
+const DEFAULT_WELCOME_MESSAGE = {
+  id: 'welcome',
+  role: 'assistant',
+  content:
+    'Xin chào! Tôi là Trợ lý BI Phân tích thị trường nhà thuê Hà Nội. Bạn có thể hỏi tôi về giá thuê, nguồn cung các quận, biến động thị trường hoặc bất kỳ chỉ số kinh doanh nào!',
+};
+
+function getChatStorageKey(sessionId) {
+  return `smartrent_bi_chat_${sessionId || 'default'}`;
+}
+
+function loadMessagesFromStorage(storageKey) {
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return [DEFAULT_WELCOME_MESSAGE];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [DEFAULT_WELCOME_MESSAGE];
+  } catch {
+    return [DEFAULT_WELCOME_MESSAGE];
+  }
+}
+
 export function ChatAssistantDrawer({ open, onClose }) {
   const { sessionId, isAdmin } = useSession();
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content:
-        'Xin chào! Tôi là Trợ lý BI Phân tích thị trường nhà thuê Hà Nội. Bạn có thể hỏi tôi về giá thuê, nguồn cung các quận, biến động thị trường hoặc bất kỳ chỉ số kinh doanh nào!',
-    },
-  ]);
+  const storageKey = getChatStorageKey(sessionId);
+  const [messages, setMessages] = useState(() => loadMessagesFromStorage(storageKey));
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -44,6 +60,14 @@ export function ChatAssistantDrawer({ open, onClose }) {
   const [copiedSqlId, setCopiedSqlId] = useState(null);
 
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-30)));
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn hoặc đầy sessionStorage
+    }
+  }, [messages, storageKey]);
 
   useEffect(() => {
     if (open) {
@@ -116,6 +140,11 @@ export function ChatAssistantDrawer({ open, onClose }) {
   };
 
   const clearChat = () => {
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      // Bỏ qua lỗi storage
+    }
     setMessages([
       {
         id: 'welcome',
