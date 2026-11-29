@@ -17,4 +17,22 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) {
+            return 'vendor-charts';
+          }
+          if (id.includes('react-dom') || id.includes('react-router') || id.includes('/react/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('lucide-react') || id.includes('@tanstack') || id.includes('axios')) {
+            return 'vendor-ui';
+          }
+        },
+      },
+    },
+  },
 });
