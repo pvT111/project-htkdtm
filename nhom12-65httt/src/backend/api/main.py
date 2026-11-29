@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from src.backend.api.routers import admin_bi, auth, bi, chatbot, interactions, listings, reports, stubs
 from src.backend.config.settings import settings
+from src.backend.database.supabase_client import get_supabase_client
 
 app = FastAPI(
     title="Smart Rental Housing API",
@@ -44,4 +45,23 @@ def read_root():
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy"}
+    """Kiểm tra trạng thái API, kết nối Supabase và cấu hình Gemini API."""
+    supabase_connected = False
+    supabase_error = None
+    try:
+        db = get_supabase_client()
+        db.table("dim_property_type").select("property_type_id").limit(1).execute()
+        supabase_connected = True
+    except Exception as exc:
+        supabase_error = str(exc)
+
+    gemini_configured = bool((settings.GEMINI_API_KEY or "").strip())
+    payload = {
+        "status": "healthy" if supabase_connected else "degraded",
+        "supabase_connected": supabase_connected,
+        "gemini_configured": gemini_configured,
+        "gemini_model": settings.GEMINI_MODEL,
+    }
+    if supabase_error:
+        payload["supabase_error"] = supabase_error
+    return payload
