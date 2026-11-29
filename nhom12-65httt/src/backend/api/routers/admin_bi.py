@@ -1,5 +1,7 @@
+import io
 from typing import Any, Dict
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from supabase import Client
 
 from src.backend.api.dependencies import get_db, require_admin
@@ -27,3 +29,23 @@ def recalculate_anomalies(
 ):
     """Quản trị viên kích hoạt rà soát và tính lại điểm rủi ro, độ đầy đủ và chênh lệch giá."""
     return anomaly_service.recalculate_market_anomalies(db=db)
+
+
+@router.get("/anomalies/export")
+def export_market_anomalies(
+    min_risk_score: float = Query(25.0, ge=0.0, le=100.0, description="Ngưỡng điểm rủi ro tối thiểu"),
+    limit: int = Query(200, ge=1, le=500),
+    _admin: Dict[str, Any] = Depends(require_admin),
+    db: Client = Depends(get_db),
+):
+    """Quản trị viên xuất danh sách tin đăng bất thường ra file CSV (UTF-8 BOM)."""
+    csv_content = anomaly_service.export_market_anomalies_csv(
+        db=db,
+        min_risk_score=min_risk_score,
+        limit=limit,
+    )
+    return StreamingResponse(
+        io.BytesIO(csv_content.encode("utf-8")),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="anomalies_report.csv"'},
+    )
