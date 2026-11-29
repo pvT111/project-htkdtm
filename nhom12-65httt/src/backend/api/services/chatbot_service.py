@@ -262,6 +262,54 @@ def _generate_fallback_sql_and_insight(query: str, role: str) -> Tuple[str, str,
     return sql.strip(), chart_type, insight
 
 
+TIME_COLUMN_NAMES = {"full_date", "date", "month", "month_name", "quarter", "year", "period"}
+
+
+def _resolve_chart_type(
+    user_query: str,
+    columns: List[str],
+    rows: List[Dict[str, Any]],
+    suggested: str,
+) -> str:
+    """Chuẩn hóa loại biểu đồ phù hợp nhất theo ngữ cảnh câu hỏi và cấu trúc dữ liệu trả về."""
+    q = (user_query or "").lower()
+    cols_lower = {c.lower() for c in columns}
+    valid_types = ("bar", "line", "pie", "table")
+    chart = suggested if suggested in valid_types else "table"
+
+    if not rows:
+        return "table"
+
+    # Nếu người dùng yêu cầu đích danh loại biểu đồ
+    if any(k in q for k in ["biểu đồ tròn", "pie chart", "dạng tròn"]):
+        return "pie"
+    if any(k in q for k in ["biểu đồ đường", "line chart", "dạng đường"]):
+        return "line"
+    if any(k in q for k in ["biểu đồ cột", "bar chart", "dạng cột"]):
+        return "bar"
+    if any(k in q for k in ["dạng bảng", "hiển thị bảng"]):
+        return "table"
+
+    # Danh sách tin đăng chi tiết (có tiêu đề phòng hoặc link) -> luôn hiển thị bảng
+    if "title" in cols_lower or "original_url" in cols_lower or len(rows) == 1:
+        return "table"
+
+    # Dữ liệu chuỗi thời gian hoặc hỏi xu hướng/biến động -> biểu đồ đường (line)
+    if any(k in q for k in ["xu hướng", "biến động", "theo tháng", "theo ngày", "theo quý", "theo thời gian"]) or (
+        cols_lower & TIME_COLUMN_NAMES
+    ):
+        return "line"
+
+    # Hỏi cơ cấu / tỷ lệ / phân bổ / phân khúc / chính chủ vs môi giới với ít danh mục -> biểu đồ tròn (pie)
+    if (
+        any(k in q for k in ["tỷ lệ", "cơ cấu", "phần trăm", "phân bổ", "phân khúc", "chính chủ", "môi giới"])
+        and len(rows) <= 10
+    ):
+        return "pie"
+
+    return chart
+
+
 class ChatbotService:
     def __init__(self):
         self.api_key = (settings.GEMINI_API_KEY or "").strip()
@@ -297,7 +345,11 @@ class ChatbotService:
             "     + Trả về danh sách phòng cụ thể (SELECT title, district, nearest_university, distance_to_university_km, price, area, type_name...) với chart_type = 'table', KHÔNG GROUP BY thống kê chung chung.\n"
             "   - Nếu người dùng hỏi THỐNG KÊ / SO SÁNH / TỔNG QUAN / XU HƯỚNG: dùng GROUP BY, AVG, COUNT phù hợp.\n"
             "4. Luôn đặt alias rõ ràng bằng tiếng Anh không dấu (ví dụ: avg_price, total_listings, district).\n"
-            "5. Chọn loại biểu đồ trực quan phù hợp: 'bar', 'line', 'pie', hoặc 'table'.\n"
+            "5. Chọn ĐÚNG loại biểu đồ trực quan ('bar', 'line', 'pie', 'table') — KHÔNG mặc định chọn 'bar' cho mọi câu hỏi:\n"
+            "   - 'pie': BẮT BUỘC dùng khi hỏi về tỷ lệ, cơ cấu, phần trăm, phân bổ nguồn cung, phân khúc giá (price_segment), chính chủ vs môi giới (poster_type), loại hình phòng (<= 8 danh mục).\n"
+            "   - 'line': BẮT BUỘC dùng khi hỏi xu hướng, biến động giá/nguồn cung theo thời gian (full_date, month, quarter, year). Khi GROUP BY theo thời gian, hãy tạo 1 cột nhãn thời gian duy nhất (ví dụ: TO_CHAR(full_date, 'YYYY-MM') AS month_label).\n"
+            "   - 'table': Dùng cho danh sách phòng cụ thể, tin rủi ro cao, hoặc bảng nhiều cột chi tiết.\n"
+            "   - 'bar': Dùng khi so sánh giá trị giữa các quận, các trường đại học hoặc top danh mục.\n"
             "6. Đưa ra 1-2 câu nhận định ngắn gọn (Insight) giải thích ý nghĩa dữ liệu bằng tiếng Việt.\n"
             "7. Phản hồi ĐÚNG định dạng JSON sau:\n"
             '{\n  "sql": "SELECT ...",\n  "chart_type": "bar|line|pie|table",\n  "insight": "..."\n}'
@@ -374,10 +426,12 @@ class ChatbotService:
         if not rows and not insight:
             insight = "Không tìm thấy dữ liệu phù hợp với điều kiện truy vấn."
 
+        resolved_chart_type = _resolve_chart_type(user_query, columns, rows, chart_type)
+
         return ChatbotQueryResponse(
             query=user_query,
             sql=sanitized_sql,
-            chart_type=chart_type if chart_type in ("bar", "line", "pie", "table") else "table",
+            chart_type=resolved_chart_type,
             columns=columns,
             rows=rows,
             total_rows=len(rows),

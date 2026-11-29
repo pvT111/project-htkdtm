@@ -14,7 +14,13 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts';
-import { BarChart3, Download, Table as TableIcon } from 'lucide-react';
+import {
+  BarChart3,
+  Download,
+  LineChart as LineChartIcon,
+  PieChart as PieChartIcon,
+  Table as TableIcon,
+} from 'lucide-react';
 import { formatExactVND } from '../../utils/formatters';
 
 const CHART_COLORS = [
@@ -39,14 +45,23 @@ function formatValue(key, val) {
   return String(val);
 }
 
+const TIME_KEYS = ['full_date', 'month_label', 'month_name', 'date', 'period', 'month', 'quarter', 'year'];
+
 function detectKeys(columns, rows) {
   if (!rows || rows.length === 0) return { labelKey: '', valueKeys: [] };
 
   const first = rows[0];
-  let labelKey = columns.find((c) => typeof first[c] === 'string') || columns[0];
-  const valueKeys = columns.filter((c) => c !== labelKey && typeof first[c] === 'number');
+  const timeKey = columns.find((c) => TIME_KEYS.includes(c.toLowerCase()));
+  const labelKey =
+    timeKey || columns.find((c) => typeof first[c] === 'string') || columns[0];
+  const valueKeys = columns.filter(
+    (c) =>
+      c !== labelKey &&
+      !TIME_KEYS.includes(c.toLowerCase()) &&
+      typeof first[c] === 'number'
+  );
 
-  return { labelKey, valueKeys: valueKeys.length > 0 ? valueKeys : columns.slice(1) };
+  return { labelKey, valueKeys: valueKeys.length > 0 ? valueKeys : columns.filter((c) => c !== labelKey) };
 }
 
 function escapeCsvCell(value) {
@@ -76,7 +91,8 @@ function downloadRowsAsCsv(columns, rows) {
 }
 
 export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows = [] }) {
-  const [viewMode, setViewMode] = useState(chartType === 'table' ? 'table' : 'chart');
+  const validInitial = ['bar', 'line', 'pie', 'table'].includes(chartType) ? chartType : 'table';
+  const [activeChart, setActiveChart] = useState(validInitial);
 
   if (!rows || rows.length === 0) {
     return (
@@ -87,43 +103,61 @@ export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows =
   }
 
   const { labelKey, valueKeys } = detectKeys(columns, rows);
+  const canVisualize = valueKeys.length > 0 && rows.length > 1;
+  const effectiveMode = canVisualize ? activeChart : 'table';
+
+  const chartOptions = [
+    { id: 'bar', label: 'Cột', icon: BarChart3 },
+    { id: 'line', label: 'Đường', icon: LineChartIcon },
+    { id: 'pie', label: 'Tròn', icon: PieChartIcon },
+    { id: 'table', label: 'Bảng', icon: TableIcon },
+  ];
 
   return (
     <div className="mt-2.5 overflow-hidden rounded-xl border border-teal-100 bg-white shadow-xs">
-      {/* Switcher giữa biểu đồ và bảng */}
-      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-1.5 text-xs text-[#475569]">
+      {/* Thanh chuyển loại biểu đồ & Tải CSV */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-100 bg-slate-50/80 px-3 py-1.5 text-xs text-[#475569]">
         <span className="font-medium">
           Dữ liệu ({rows.length} kết quả)
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
+          {canVisualize && (
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+              {chartOptions.map((opt) => {
+                const Icon = opt.icon;
+                const isActive = effectiveMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setActiveChart(opt.id)}
+                    title={`Hiển thị dạng ${opt.label}`}
+                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#0F766E] text-white'
+                        : 'text-slate-600 hover:bg-teal-50 hover:text-[#0F766E]'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span className="hidden sm:inline">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => downloadRowsAsCsv(columns, rows)}
             title="Tải dữ liệu kết quả dạng CSV (mở bằng Excel)"
             className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-slate-600 hover:bg-slate-200/70 hover:text-[#0F766E] transition-colors"
           >
-            <Download className="h-3.5 w-3.5" /> Tải CSV
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === 'chart' ? 'table' : 'chart'))}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-[#0F766E] hover:bg-teal-100/60 transition-colors"
-          >
-            {viewMode === 'chart' ? (
-              <>
-                <TableIcon className="h-3.5 w-3.5" /> Xem bảng
-              </>
-            ) : (
-              <>
-                <BarChart3 className="h-3.5 w-3.5" /> Xem biểu đồ
-              </>
-            )}
+            <Download className="h-3.5 w-3.5" /> CSV
           </button>
         </div>
       </div>
 
       <div className="p-2 sm:p-3">
-        {viewMode === 'table' || !valueKeys.length ? (
+        {effectiveMode === 'table' ? (
           <div className="max-h-60 overflow-x-auto overflow-y-auto text-xs">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -151,7 +185,7 @@ export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows =
         ) : (
           <div className="h-60 w-full pt-1">
             <ResponsiveContainer width="100%" height="100%">
-              {chartType === 'line' ? (
+              {effectiveMode === 'line' ? (
                 <LineChart data={rows} margin={{ top: 10, right: 10, left: -15, bottom: 20 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
                   <XAxis
@@ -178,7 +212,7 @@ export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows =
                     />
                   ))}
                 </LineChart>
-              ) : chartType === 'pie' ? (
+              ) : effectiveMode === 'pie' ? (
                 <PieChart>
                   <Tooltip
                     formatter={(val, name) => [formatValue(name, val), name]}
@@ -191,9 +225,11 @@ export function ChatbotChartRenderer({ chartType = 'table', columns = [], rows =
                     nameKey={labelKey}
                     cx="50%"
                     cy="50%"
-                    outerRadius={75}
+                    outerRadius={72}
                     innerRadius={30}
                     paddingAngle={2}
+                    label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+                    labelLine={false}
                   >
                     {rows.map((_, index) => (
                       <Cell
