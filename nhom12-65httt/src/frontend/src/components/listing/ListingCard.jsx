@@ -8,7 +8,7 @@ import { formatPricePerM2, formatVND } from '../../utils/formatters';
 const FALLBACK_IMAGE =
   'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80';
 
-export function ListingCard({ listing, layout = 'grid' }) {
+export function ListingCard({ listing, layout = 'grid', badgePrefix = 'Phù hợp' }) {
   const coverImage = listing.images?.[0] || FALLBACK_IMAGE;
   const { sessionId, user } = useSession();
   const queryClient = useQueryClient();
@@ -73,8 +73,18 @@ export function ListingCard({ listing, layout = 'grid' }) {
 
           {Number(listing.matching_score) > 0 && (
             <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Phù hợp {Math.round(listing.matching_score)}%
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {badgePrefix} {Math.round(listing.matching_score)}%
             </span>
+          )}
+
+          {Array.isArray(listing.reasons) && listing.reasons.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {listing.reasons.slice(0, 2).map((reason) => (
+                <span key={reason} className="rounded-md bg-teal-50/90 px-2 py-0.5 text-[10px] font-semibold text-[#134E4A] ring-1 ring-teal-200/70">
+                  {reason}
+                </span>
+              ))}
+            </div>
           )}
 
           <div className="mt-3 space-y-1.5 text-xs text-slate-500">

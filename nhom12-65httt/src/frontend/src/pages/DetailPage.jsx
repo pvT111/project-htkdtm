@@ -1,8 +1,11 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, BedDouble, MapPin, Sparkles } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { EmptyState } from '../components/common/EmptyState';
 import { ListingCard } from '../components/listing/ListingCard';
+import { useSession } from '../contexts/SessionContext';
+import { trackInteraction } from '../services/interactionService';
 import { fetchListingDetail, fetchListingRecommendations } from '../services/listingService';
 import { formatPricePerM2, formatVND } from '../utils/formatters';
 
@@ -17,8 +20,15 @@ const amenityLabels = [
 
 export function DetailPage() {
   const { id } = useParams();
+  const { sessionId, user } = useSession();
+  const viewedRef = useRef(new Set());
   const detail = useQuery({ queryKey: ['listing-detail', id], queryFn: () => fetchListingDetail(id), enabled: Boolean(id) });
   const listing = detail.data;
+  useEffect(() => {
+    if (!listing?.fact_id || !sessionId || viewedRef.current.has(listing.fact_id)) return;
+    viewedRef.current.add(listing.fact_id);
+    trackInteraction({ sessionId, userId: user?.user_id, factId: listing.fact_id, actionType: 'view' }).catch(() => {});
+  }, [listing?.fact_id, sessionId, user?.user_id]);
   const unavailable = Boolean(listing && (!listing.is_active || unavailableStatuses.has(listing.room_status)));
   const recommendations = useQuery({
     queryKey: ['listing-recommendations', id, unavailable ? 'alternative' : 'similar'],

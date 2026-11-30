@@ -43,3 +43,8 @@ export async function parseNaturalSearch(query) {
   const { data } = await apiClient.post('/api/search/natural', { query });
   return data;
 }
+
+export async function fetchSmartRecommendations(payload = {}) {
+  const { data } = await apiClient.post('/api/recommendations', payload);
+  return data;
+}

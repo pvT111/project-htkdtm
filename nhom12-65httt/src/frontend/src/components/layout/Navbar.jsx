@@ -9,6 +9,7 @@ import {
   Menu,
   MessageSquareText,
   ShieldAlert,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -21,6 +22,7 @@ export function Navbar({ onOpenChat }) {
 
   const navItems = [
     { to: '/', label: 'Trang chủ', icon: Building2 },
+    { to: '/recommendations', label: 'Gợi ý thông minh', icon: Sparkles },
     { to: '/map', label: 'Bản đồ', icon: Map },
     { to: '/compare', label: 'So sánh', icon: GitCompareArrows },
     { to: '/wishlist', label: 'Yêu thích', icon: Heart },
@@ -52,7 +54,7 @@ export function Navbar({ onOpenChat }) {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+                  `inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
                     isActive ? 'bg-[#0F766E] text-white' : 'text-[#134E4A] hover:bg-teal-50'
                   }`
                 }
