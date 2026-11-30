@@ -118,7 +118,10 @@ export function HomePage() {
       setFilters(next);
       setPage(1);
       setActiveSearchLabel(naturalQuery.trim());
-      if (result.needs_clarification) setNaturalNotice('Y\u00eau c\u1ea7u ch\u01b0a r\u00f5 ti\u00eau ch\u00ed. B\u1ea1n c\u00f3 th\u1ec3 ch\u1ec9nh b\u1ed9 l\u1ecdc b\u00ean d\u01b0\u1edbi r\u1ed3i t\u00ecm l\u1ea1i.');
+      const notices = [];
+      if (result.provider !== 'gemini') notices.push('Gemini ch\u01b0a được cấu hình hoặc tạm thời không khả dụng; hệ thống đã dùng bộ phân tích cục bộ.');
+      if (result.needs_clarification) notices.push('Y\u00eau c\u1ea7u ch\u01b0a r\u00f5 ti\u00eau ch\u00ed. B\u1ea1n c\u00f3 th\u1ec3 ch\u1ec9nh b\u1ed9 l\u1ecdc b\u00ean d\u01b0\u1edbi r\u1ed3i t\u00ecm l\u1ea1i.');
+      setNaturalNotice(notices.join(' '));
     } catch {
       const fallback = { ...INITIAL, q: naturalQuery.trim() };
       setNaturalProvider('local');
