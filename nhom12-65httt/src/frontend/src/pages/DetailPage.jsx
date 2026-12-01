@@ -6,7 +6,8 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ListingCard } from '../components/listing/ListingCard';
 import { useSession } from '../contexts/SessionContext';
 import { trackInteraction } from '../services/interactionService';
-import { fetchListingDetail, fetchListingRecommendations } from '../services/listingService';
+import { fetchListingRecommendations } from '../services/listingService';
+import { getRoomDetail } from '../services/roomService';
 import { formatPricePerM2, formatVND } from '../utils/formatters';
 
 const unavailableStatuses = new Set(['da_thue', 'het_phong', 'het_han', 'da_go', 'ngung_dang', 'ngung']);
@@ -22,7 +23,12 @@ export function DetailPage() {
   const { id } = useParams();
   const { sessionId, user } = useSession();
   const viewedRef = useRef(new Set());
-  const detail = useQuery({ queryKey: ['listing-detail', id], queryFn: () => fetchListingDetail(id), enabled: Boolean(id) });
+  const detail = useQuery({
+      queryKey: ['listing-detail', id],
+      queryFn: () => getRoomDetail(id),
+      enabled: Boolean(id),
+      retry: false
+  });  
   const listing = detail.data;
   useEffect(() => {
     if (!listing?.fact_id || !sessionId || viewedRef.current.has(listing.fact_id)) return;
@@ -38,7 +44,29 @@ export function DetailPage() {
   const amenities = amenityLabels.filter(([key]) => listing?.[key]).map(([, label]) => label);
 
   if (detail.isLoading) return <div className="rounded-2xl bg-white p-8 text-sm text-slate-500">Đang tải thông tin phòng…</div>;
-  if (detail.isError || !listing) return <div className="space-y-4"><Link to="/" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-teal-800"><ArrowLeft className="h-4 w-4" /> Quay lại tìm phòng</Link><EmptyState title="Không tải được tin đăng" description="Tin có thể đã bị xóa hoặc máy chủ đang tạm thời không phản hồi." /></div>;
+  
+  if (detail.isError || !listing) {
+      return (
+          <div className="space-y-4">
+              <Link
+                  to="/"
+                  className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-teal-800"
+              >
+                  <ArrowLeft className="h-4 w-4" />
+                  Quay lại tìm phòng
+              </Link>
+
+              <EmptyState
+                  title="Không tải được tin đăng"
+                  description={
+                      detail.error?.message ||
+                      "Không tìm thấy thông tin phòng trọ."
+                  }
+              />
+          </div>
+      );
+  }
+
 
   return (
     <div className="space-y-7">
