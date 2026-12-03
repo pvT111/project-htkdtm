@@ -28,6 +28,16 @@ FILTER_KEYS = {
     "q", "district", "ward", "property_type", "min_price", "max_price",
     "min_area", "max_area", "amenities", "lat", "lon", "radius_km",
 }
+AI_FILTER_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "q": {"type": "STRING"}, "district": {"type": "STRING"},
+        "ward": {"type": "STRING"}, "property_type": {"type": "STRING"},
+        "min_price": {"type": "NUMBER"}, "max_price": {"type": "NUMBER"},
+        "min_area": {"type": "NUMBER"}, "max_area": {"type": "NUMBER"},
+        "amenities": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+}
 AMENITIES = {
     "air_conditioner": ["dieu hoa", "may lanh", "điều hòa", "máy lạnh"],
     "water_heater": ["nong lanh", "binh nong lanh", "nóng lạnh", "bình nóng lạnh"],
@@ -141,7 +151,11 @@ def parse_natural_search(query: str) -> NaturalSearchResponse:
                     "amenities codes: air_conditioner,water_heater,washing_machine,private_bathroom,elevator,flexible_hours. "
                     "property_type codes: phong_tro,chung_cu_mini,nha_nguyen_can,ktx_sleepbox,can_ho. Request: " + query
                 ),
-                config={"response_mime_type": "application/json", "temperature": 0.1},
+                config={
+                    "response_mime_type": "application/json",
+                    "response_json_schema": AI_FILTER_SCHEMA,
+                    "temperature": 0.1,
+                },
             )
             parsed = json.loads(response.text or "{}")
             if not isinstance(parsed, dict):
@@ -181,7 +195,35 @@ def parse_natural_search(query: str) -> NaturalSearchResponse:
                         ai_filters[key] = int(value) if key.endswith("price") else value
                     except (TypeError, ValueError):
                         ai_filters.pop(key, None)
-            # Keep all validated criteria, including values Gemini can recover from an incomplete or misspelled phrase.
+            # Gemini may interpret typos or incomplete phrasing, but must not add criteria
+            # that have no evidence in the original request.
+            query_text = _fold(query)
+            local_filters = _fallback_parse(query)
+            if ai_filters.get("property_type") and "property_type" not in local_filters:
+                type_phrases = {
+                    "phong_tro": ("phong tro", "nha tro"),
+                    "chung_cu_mini": ("chung cu mini", "can ho dich vu"),
+                    "nha_nguyen_can": ("nha nguyen can", "nguyen can"),
+                    "ktx_sleepbox": ("sleepbox", "ky tuc xa", "ktx"),
+                    "can_ho": ("can ho", "chung cu"),
+                }
+                if not any(term in query_text for term in type_phrases[ai_filters["property_type"]]):
+                    ai_filters.pop("property_type", None)
+            if "amenities" in ai_filters:
+                locally_mentioned = set(local_filters.get("amenities", []))
+                ai_filters["amenities"] = [code for code in ai_filters["amenities"] if code in locally_mentioned]
+                if not ai_filters["amenities"]:
+                    ai_filters.pop("amenities", None)
+            for key in ("min_price", "max_price", "min_area", "max_area"):
+                if key in ai_filters and key not in local_filters:
+                    # Only accept AI numeric filters when the request contains a numeric
+                    # amount and context that identifies price or area.
+                    has_number = re.search(r"\d", query_text) is not None
+                    is_price = "price" in key and any(x in query_text for x in ("trieu", "tr", "ngan", "nghin", "gia", "dong", "vnd", "k"))
+                    is_area = "area" in key and any(x in query_text for x in ("m2", "met vuong", "dien tich"))
+                    if not has_number or not (is_price or is_area):
+                        ai_filters.pop(key, None)
+            # Keep validated criteria, including values recovered from misspelled wording.
             if ai_filters.get("q") and not isinstance(ai_filters["q"], str):
                 ai_filters.pop("q", None)
             if isinstance(ai_filters.get("q"), str):

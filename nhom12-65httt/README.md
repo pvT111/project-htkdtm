@@ -146,7 +146,18 @@ cp .env.example .env
 ```
 Nội dung file `.env` đã được cấu hình sẵn kết nối tới cơ sở dữ liệu Supabase của dự án.
 
-### 4.3. Khởi chạy Pipeline Cào Dữ Liệu & Lưu Trữ
+### 4.3. Bật tìm kiếm ngôn ngữ tự nhiên với Gemini (tùy chọn)
+
+Tìm kiếm tự nhiên gửi yêu cầu tới Gemini ở backend để chuyển câu tiếng Việt thành bộ lọc JSON. Backend dùng bộ lọc đó truy vấn tin đăng hiện có trong Supabase; Gemini không tạo phòng, giá, địa chỉ hay tình trạng phòng. Khi thiếu khóa hoặc Gemini gặp lỗi/hết hạn mức, hệ thống chuyển sang bộ phân tích cục bộ.
+
+1. Tạo API key trong Google AI Studio.
+2. Đặt key vào `GEMINI_API_KEY` trong file `.env`; không đưa key vào frontend hoặc commit lên Git.
+3. Có thể đặt model bằng `GEMINI_MODEL`; mặc định là `gemini-3.5-flash-lite`.
+4. Khởi động lại backend để nạp cấu hình.
+
+Không cấu hình key vẫn dùng được tìm kiếm bộ lọc thông thường và bộ phân tích dự phòng.
+
+### 4.4. Khởi chạy Pipeline Cào Dữ Liệu & Lưu Trữ
 Bạn có thể chạy thử nghiệm hoặc thu thập số lượng lớn tin đăng:
 
 ```bash
@@ -163,7 +174,7 @@ python src/backend/run_pipeline.py --limit 50 --source chotot
 python src/backend/run_pipeline.py --limit 50 --source phongtro123
 ```
 
-### 4.4. Truy vấn & Khai thác Dữ liệu trên Supabase
+### 4.5. Truy vấn & Khai thác Dữ liệu trên Supabase
 Sau khi chạy pipeline, dữ liệu được tổ chức hoàn chỉnh tại bảng sự kiện và view phân tích:
 - Bảng thô: `staging_raw_listings`
 - Bảng phân tích: `fact_rental_listings`
