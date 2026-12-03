@@ -9,6 +9,7 @@ import { trackInteraction } from '../services/interactionService';
 import { fetchListingRecommendations } from '../services/listingService';
 import { getRoomDetail } from '../services/roomService';
 import { formatPricePerM2, formatVND } from '../utils/formatters';
+import RoomGallery from '../components/room/RoomGallery';
 
 const unavailableStatuses = new Set(['da_thue', 'het_phong', 'het_han', 'da_go', 'ngung_dang', 'ngung']);
 const amenityLabels = [
@@ -75,9 +76,11 @@ export function DetailPage() {
 
       <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
         <div className="grid gap-0 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="min-h-64 bg-slate-100 lg:min-h-[430px]">
-            {listing.images?.[0] ? <img src={listing.images[0]} alt={listing.title} className="h-full max-h-[560px] w-full object-cover" /> : <div className="flex h-full min-h-64 items-center justify-center text-slate-400"><BedDouble className="h-14 w-14" /></div>}
-          </div>
+                <RoomGallery
+                key={listing.fact_id}
+                images={listing.images}
+                title={listing.title}
+              />
           <div className="flex flex-col justify-between p-5 sm:p-8">
             <div>
               <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900">{listing.type_name}</span><span className={`rounded-full px-3 py-1 text-xs font-semibold ${unavailable ? 'bg-amber-100 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>{unavailable ? 'Không còn khả dụng' : 'Đang còn phòng'}</span></div>
