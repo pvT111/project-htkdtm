@@ -10,6 +10,7 @@ import { fetchListingRecommendations } from '../services/listingService';
 import { getRoomDetail } from '../services/roomService';
 import { formatPricePerM2, formatVND } from '../utils/formatters';
 import RoomGallery from '../components/room/RoomGallery';
+import RoomInformation from '../components/room/RoomInformation';
 
 const unavailableStatuses = new Set(['da_thue', 'het_phong', 'het_han', 'da_go', 'ngung_dang', 'ngung']);
 const amenityLabels = [
@@ -86,11 +87,7 @@ export function DetailPage() {
               <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900">{listing.type_name}</span><span className={`rounded-full px-3 py-1 text-xs font-semibold ${unavailable ? 'bg-amber-100 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>{unavailable ? 'Không còn khả dụng' : 'Đang còn phòng'}</span></div>
               <h1 className="mt-4 text-2xl font-bold leading-tight text-[#134E4A] sm:text-3xl">{listing.title}</h1>
               <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />{[listing.street, listing.ward, listing.district].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ chi tiết'}</p>
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-teal-50 p-4"><p className="text-xs font-medium text-teal-900/70">Giá thuê</p><p className="mt-1 text-xl font-extrabold text-teal-800">{formatVND(listing.price)}<span className="text-xs font-semibold">/tháng</span></p></div>
-                <div className="rounded-2xl bg-slate-50 p-4"><p className="text-xs font-medium text-slate-500">Diện tích · đơn giá</p><p className="mt-1 text-lg font-bold text-slate-800">{listing.area ? `${listing.area} m²` : 'Chưa rõ'}</p><p className="text-xs text-slate-500">{formatPricePerM2(listing.price_per_m2)}</p></div>
-              </div>
-              <p className="mt-3 rounded-xl border border-slate-100 px-4 py-3 text-sm text-slate-600">Tổng chi phí ước tính: <strong className="text-slate-900">{formatVND(listing.estimated_total_cost || listing.price)}</strong></p>
+              <RoomInformation listing={listing} />
               {listing.description && <div className="mt-5"><h2 className="font-semibold text-slate-800">Mô tả</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{listing.description}</p></div>}
               {amenities.length > 0 && <div className="mt-5"><h2 className="font-semibold text-slate-800">Tiện nghi</h2><div className="mt-2 flex flex-wrap gap-2">{amenities.map((label) => <span key={label} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">{label}</span>)}</div></div>}
             </div>
