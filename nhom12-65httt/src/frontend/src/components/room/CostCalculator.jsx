@@ -1,0 +1,106 @@
+
+import { useState } from 'react';
+import { Calculator, RotateCcw } from 'lucide-react';
+
+const FIELDS = [
+  ['rent', 'Giá thuê phòng (đ/tháng)'],
+  ['electricityUsage', 'Điện sử dụng (kWh/tháng)'],
+  ['electricityRate', 'Đơn giá điện (đ/kWh)'],
+  ['waterUsage', 'Nước sử dụng (m³/tháng)'],
+  ['waterRate', 'Đơn giá nước (đ/m³)'],
+  ['service', 'Phí dịch vụ (đ/tháng)']
+];
+
+function createInitialValues(listing) {
+  return {
+    rent: typeof listing.price === 'number' &&
+      Number.isFinite(listing.price) &&
+      listing.price > 0
+        ? String(listing.price)
+        : '',
+
+    electricityUsage: '',
+    electricityRate: '',
+    waterUsage: '',
+    waterRate: '',
+    service: ''
+  };
+}
+
+export default function CostCalculator({ listing }) {
+  const [values, setValues] = useState(
+    () => createInitialValues(listing)
+  );
+
+  function updateField(key, value) {
+    setValues(previous => ({
+      ...previous,
+      [key]: value
+    }));
+  }
+
+  function resetValues() {
+    setValues(createInitialValues(listing));
+  }
+
+  return (
+    <section className="rounded-3xl border border-teal-100 bg-white p-5 sm:p-6">
+
+      <div className="flex items-center gap-3">
+        <Calculator className="h-6 w-6 text-teal-700" />
+
+        <h2 className="text-lg font-bold text-[#134E4A]">
+          Công cụ tính chi phí thuê phòng
+        </h2>
+      </div>
+
+      <p className="mt-3 text-sm leading-6 text-slate-500">
+        Nhập mức sử dụng và các khoản phí thực tế
+        để dự toán ngân sách thuê phòng hàng tháng.
+      </p>
+
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+        {FIELDS.map(([key, label]) => (
+          <label key={key} className="block">
+
+            <span className="mb-2 block text-sm font-medium text-slate-700">
+              {label}
+            </span>
+
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={values[key]}
+              placeholder="Nhập giá trị"
+              onChange={event =>
+                updateField(key, event.target.value)
+              }
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+            />
+
+          </label>
+        ))}
+
+      </div>
+
+      <p className="mt-4 text-xs leading-5 text-slate-500">
+        Nhập 0 nếu đã xác nhận không phát sinh khoản phí.
+        Để trống nếu chưa biết.
+        Phiên bản này giả định điện và nước tính theo
+        mức tiêu thụ.
+      </p>
+
+      <button
+        type="button"
+        onClick={resetValues}
+        className="mt-5 inline-flex items-center gap-2 rounded-xl border border-teal-200 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50"
+      >
+        <RotateCcw className="h-4 w-4" />
+        Đặt lại thông số
+      </button>
+
+    </section>
+  );
+}
