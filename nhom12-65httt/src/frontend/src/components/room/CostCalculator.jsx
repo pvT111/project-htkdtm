@@ -1,6 +1,8 @@
 
 import { useState } from 'react';
 import { Calculator, RotateCcw } from 'lucide-react';
+import { calculateMonthlyCost } from '../../utils/calculateCost';
+import { formatVND } from '../../utils/formatters';
 
 const FIELDS = [
   ['rent', 'Giá thuê phòng (đ/tháng)'],
@@ -31,6 +33,7 @@ export default function CostCalculator({ listing }) {
   const [values, setValues] = useState(
     () => createInitialValues(listing)
   );
+  const result = calculateMonthlyCost(values);
 
   function updateField(key, value) {
     setValues(previous => ({
@@ -100,6 +103,76 @@ export default function CostCalculator({ listing }) {
         <RotateCcw className="h-4 w-4" />
         Đặt lại thông số
       </button>
+
+    <div
+    aria-live="polite"
+    className="mt-6 rounded-2xl border border-teal-100 bg-teal-50 p-5"
+    >
+
+    <h3 className="font-semibold text-teal-900">
+        Bảng dự toán chi phí
+    </h3>
+
+    <dl className="mt-4 divide-y divide-teal-100">
+
+        {result.items.map(item => (
+        <div
+            key={item.id}
+            className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+        >
+            <dt className="text-slate-600">
+            {item.label}
+            </dt>
+
+            <dd className="font-semibold text-slate-800">
+            {item.amount === null
+                ? 'Chưa xác định'
+                : formatVND(item.amount)}
+            </dd>
+        </div>
+        ))}
+
+    </dl>
+
+    <div className="mt-4 border-t border-teal-200 pt-4">
+
+        <p className="text-sm font-medium text-teal-900">
+        Tổng chi phí hàng tháng
+        </p>
+
+        <p className="mt-2 text-3xl font-extrabold text-teal-800">
+        {result.total === null
+            ? 'Chưa đủ dữ liệu'
+            : formatVND(result.total)}
+        </p>
+
+        {result.total === null && (
+        <div className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
+
+            {result.subtotal !== null && (
+            <p>
+                Tạm tính các khoản đã xác định:
+                {' '}{formatVND(result.subtotal)}
+            </p>
+            )}
+
+            {result.incomplete.length > 0 && (
+            <p>
+                Cần bổ sung:
+                {' '}{result.incomplete.join(', ')}
+            </p>
+            )}
+
+            {result.subtotal === null && (
+            <p>Giá trị chi phí vượt giới hạn tính toán.</p>
+            )}
+
+        </div>
+        )}
+
+    </div>
+    </div>
+
 
     </section>
   );
