@@ -11,6 +11,7 @@ import { getRoomDetail } from '../services/roomService';
 import { formatPricePerM2, formatVND } from '../utils/formatters';
 import RoomGallery from '../components/room/RoomGallery';
 import RoomInformation from '../components/room/RoomInformation';
+import RoomAmenities from '../components/room/RoomAmenities';
 
 const unavailableStatuses = new Set(['da_thue', 'het_phong', 'het_han', 'da_go', 'ngung_dang', 'ngung']);
 const amenityLabels = [
@@ -43,7 +44,6 @@ export function DetailPage() {
     queryFn: () => fetchListingRecommendations(id, unavailable ? 'alternative' : 'similar', 6),
     enabled: Boolean(listing),
   });
-  const amenities = amenityLabels.filter(([key]) => listing?.[key]).map(([, label]) => label);
 
   if (detail.isLoading) return <div className="rounded-2xl bg-white p-8 text-sm text-slate-500">Đang tải thông tin phòng…</div>;
   
@@ -89,12 +89,12 @@ export function DetailPage() {
               <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />{[listing.street, listing.ward, listing.district].filter(Boolean).join(', ') || 'Chưa cập nhật địa chỉ chi tiết'}</p>
               <RoomInformation listing={listing} />
               {listing.description && <div className="mt-5"><h2 className="font-semibold text-slate-800">Mô tả</h2><p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{listing.description}</p></div>}
-              {amenities.length > 0 && <div className="mt-5"><h2 className="font-semibold text-slate-800">Tiện nghi</h2><div className="mt-2 flex flex-wrap gap-2">{amenities.map((label) => <span key={label} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">{label}</span>)}</div></div>}
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><span className="text-xs text-slate-500">Người đăng: {listing.poster_name || 'Chưa cập nhật'}</span>{listing.original_url && <a href={listing.original_url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">Mở tin gốc</a>}</div>
           </div>
         </div>
       </article>
+      <RoomAmenities listing={listing} />
 
       <section className="rounded-3xl border border-teal-100 bg-white p-5 sm:p-6">
         <div className="mb-4 flex items-center gap-2"><Sparkles className="h-5 w-5 text-amber-500" /><div><h2 className="text-lg font-bold text-[#134E4A]">{unavailable ? 'Phòng thay thế phù hợp' : 'Phòng tương tự'}</h2><p className="text-xs text-slate-500">{unavailable ? 'Các tin còn hoạt động được xếp hạng theo mức độ phù hợp với phòng này.' : 'Xếp hạng theo giá, diện tích, khu vực, loại phòng và tiện nghi.'}</p></div></div>
