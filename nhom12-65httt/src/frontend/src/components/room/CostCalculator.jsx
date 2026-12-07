@@ -10,7 +10,10 @@ const FIELDS = [
   ['electricityRate', 'Đơn giá điện (đ/kWh)'],
   ['waterUsage', 'Nước sử dụng (m³/tháng)'],
   ['waterRate', 'Đơn giá nước (đ/m³)'],
-  ['service', 'Phí dịch vụ (đ/tháng)']
+  ['service', 'Phí dịch vụ (đ/tháng)'],
+  ['internet', 'Phí Internet (đ/tháng)'],
+  ['parking', 'Phí gửi xe (đ/tháng)'],
+  ['other', 'Chi phí khác (đ/tháng)']
 ];
 
 function createInitialValues(listing) {
@@ -25,8 +28,10 @@ function createInitialValues(listing) {
     electricityRate: '',
     waterUsage: '',
     waterRate: '',
-    service: ''
-  };
+    service: '',
+    internet: '',
+    parking: '',
+    other: ''  };
 }
 
 export default function CostCalculator({ listing }) {
@@ -94,7 +99,11 @@ export default function CostCalculator({ listing }) {
         Phiên bản này giả định điện và nước tính theo
         mức tiêu thụ.
       </p>
-
+      <p className="mt-2 text-xs text-slate-500">
+        Nếu phí dịch vụ đã bao gồm Internet hoặc gửi xe,
+        không nhập lại các khoản này để tránh tính trùng.
+        Hãy nhập 0 đối với khoản phí đã được bao gồm.
+      </p>
       <button
         type="button"
         onClick={resetValues}

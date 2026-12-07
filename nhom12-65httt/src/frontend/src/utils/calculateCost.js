@@ -79,8 +79,23 @@ export function calculateMonthlyCost(values = {}) {
       id: 'service',
       label: 'Phí dịch vụ',
       amount: money(values.service)
+    },
+    {
+      id: 'internet',
+      label: 'Phí Internet',
+      amount: money(values.internet)
+    },
+    {
+      id: 'parking',
+      label: 'Phí gửi xe',
+      amount: money(values.parking)
+    },
+    {
+      id: 'other',
+      label: 'Chi phí khác',
+      amount: money(values.other)
     }
-  ];
+    ];
 
   const incomplete = items
     .filter(item => item.amount === null)
