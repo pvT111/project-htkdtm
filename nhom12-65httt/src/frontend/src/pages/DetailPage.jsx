@@ -14,6 +14,8 @@ import RoomInformation from '../components/room/RoomInformation';
 import RoomAmenities from '../components/room/RoomAmenities';
 import RentalConditions from '../components/room/RentalConditions';
 import LandlordInfo from '../components/room/LandlordInfo';
+import TrustScore from '../components/room/TrustScore';
+import RiskWarning from '../components/room/RiskWarning';
 
 const unavailableStatuses = new Set(['da_thue', 'het_phong', 'het_han', 'da_go', 'ngung_dang', 'ngung']);
 const amenityLabels = [
@@ -99,6 +101,8 @@ export function DetailPage() {
       <RoomAmenities listing={listing} />
       <RentalConditions listing={listing} />
       <LandlordInfo listing={listing} />
+      <TrustScore listing={listing} />
+      <RiskWarning listing={listing} />
 
       <section className="rounded-3xl border border-teal-100 bg-white p-5 sm:p-6">
         <div className="mb-4 flex items-center gap-2"><Sparkles className="h-5 w-5 text-amber-500" /><div><h2 className="text-lg font-bold text-[#134E4A]">{unavailable ? 'Phòng thay thế phù hợp' : 'Phòng tương tự'}</h2><p className="text-xs text-slate-500">{unavailable ? 'Các tin còn hoạt động được xếp hạng theo mức độ phù hợp với phòng này.' : 'Xếp hạng theo giá, diện tích, khu vực, loại phòng và tiện nghi.'}</p></div></div>
