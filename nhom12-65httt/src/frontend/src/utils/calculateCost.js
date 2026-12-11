@@ -1,7 +1,13 @@
 
+// Dinh muc tieu thu tham khao tu ETL cua nhom
+export const REFERENCE_USAGE = Object.freeze({
+  electricity: 70,
+  water: 3
+});
+
 /**
  * Chuyen du lieu nhap thanh so khong am.
- * Du lieu rong hoac khong hop le tra ve null.
+ * Tra ve null neu du lieu khong hop le.
  */
 export function readAmount(value) {
   if (
@@ -15,7 +21,9 @@ export function readAmount(value) {
 
   const number = Number(value);
 
-  return Number.isFinite(number) && number >= 0
+  return Number.isFinite(number) &&
+  number >= 0 &&
+  number <= Number.MAX_SAFE_INTEGER
     ? number
     : null;
 }
@@ -26,7 +34,9 @@ export function readAmount(value) {
 function money(value) {
   const number = readAmount(value);
 
-  if (number === null) return null;
+  if (number === null) {
+    return null;
+  }
 
   const rounded = Math.round(number);
 
@@ -50,6 +60,47 @@ export function calculateUsageCost(usage, rate) {
 }
 
 /**
+ * Tinh chi phi dien nuoc theo phuong thuc.
+ *
+ * usage: Theo muc tieu thu
+ * monthly: Co dinh hang thang
+ * person: Theo so nguoi
+ */
+export function calculateUtilityCost(
+  rate,
+  quantity,
+  mode = 'usage'
+) {
+  // Tinh phi co dinh hang thang
+  if (mode === 'monthly') {
+    return money(rate);
+  }
+
+  // Tinh phi theo so nguoi
+  if (mode === 'person') {
+    const people = readAmount(quantity);
+
+    if (
+      people === null ||
+      people < 1 ||
+      !Number.isSafeInteger(people)
+    ) {
+      return null;
+    }
+
+    return calculateUsageCost(people, rate);
+  }
+
+  // Tinh phi theo muc tieu thu
+  if (mode === 'usage') {
+    return calculateUsageCost(quantity, rate);
+  }
+
+  // Phuong thuc khong hop le
+  return null;
+}
+
+/**
  * Tinh tong chi phi thue phong hang thang.
  */
 export function calculateMonthlyCost(values = {}) {
@@ -62,17 +113,23 @@ export function calculateMonthlyCost(values = {}) {
     {
       id: 'electricity',
       label: 'Tiền điện',
-      amount: calculateUsageCost(
-        values.electricityUsage,
-        values.electricityRate
+      amount: ['usage', 'monthly'].includes(
+        values.electricityMode ?? 'usage'
       )
+        ? calculateUtilityCost(
+            values.electricityRate,
+            values.electricityUsage,
+            values.electricityMode ?? 'usage'
+          )
+        : null
     },
     {
       id: 'water',
       label: 'Tiền nước',
-      amount: calculateUsageCost(
+      amount: calculateUtilityCost(
+        values.waterRate,
         values.waterUsage,
-        values.waterRate
+        values.waterMode ?? 'usage'
       )
     },
     {
@@ -95,12 +152,14 @@ export function calculateMonthlyCost(values = {}) {
       label: 'Chi phí khác',
       amount: money(values.other)
     }
-    ];
+  ];
 
+  // Danh sach cac khoan phi chua xac dinh
   const incomplete = items
     .filter(item => item.amount === null)
     .map(item => item.label);
 
+  // Tong cac khoan phi da xac dinh
   const subtotal = money(
     items.reduce(
       (sum, item) => sum + (item.amount ?? 0),
@@ -108,9 +167,11 @@ export function calculateMonthlyCost(values = {}) {
     )
   );
 
-  const total = incomplete.length === 0
-    ? subtotal
-    : null;
+  // Chi co tong khi tat ca khoan phi hop le
+  const total =
+    incomplete.length === 0
+      ? subtotal
+      : null;
 
   return {
     items,
@@ -118,4 +179,24 @@ export function calculateMonthlyCost(values = {}) {
     subtotal,
     total
   };
+}
+
+/**
+ * Tinh so tien can chuan bi thang dau.
+ */
+export function calculateFirstMonthCost(
+  monthlyTotal,
+  deposit
+) {
+  const monthly = money(monthlyTotal);
+  const depositAmount = money(deposit);
+
+  if (
+    monthly === null ||
+    depositAmount === null
+  ) {
+    return null;
+  }
+
+  return money(monthly + depositAmount);
 }
