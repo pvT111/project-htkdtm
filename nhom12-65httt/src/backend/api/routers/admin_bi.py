@@ -5,7 +5,12 @@ from fastapi.responses import StreamingResponse
 from supabase import Client
 
 from src.backend.api.dependencies import get_db, require_admin
-from src.backend.api.schemas.admin_bi import AnomalyListResponse, AnomalyRecalculateResponse
+from src.backend.api.schemas.admin_bi import (
+    AdminListingStatusResponse,
+    AdminListingStatusUpdate,
+    AnomalyListResponse,
+    AnomalyRecalculateResponse,
+)
 from src.backend.api.services import anomaly_service
 
 router = APIRouter(prefix="/api/admin", tags=["Admin BI & Anomaly"])
@@ -48,4 +53,19 @@ def export_market_anomalies(
         io.BytesIO(csv_content.encode("utf-8")),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="anomalies_report.csv"'},
+    )
+
+
+@router.patch("/listings/{fact_id}/status", response_model=AdminListingStatusResponse)
+def toggle_listing_status(
+    fact_id: str,
+    payload: AdminListingStatusUpdate,
+    _admin: Dict[str, Any] = Depends(require_admin),
+    db: Client = Depends(get_db),
+):
+    """Quản trị viên ẩn hoặc khôi phục tin đăng trực tiếp từ bảng rà soát bất thường."""
+    return anomaly_service.update_listing_active_status(
+        db=db,
+        fact_id=fact_id,
+        is_active=payload.is_active,
     )

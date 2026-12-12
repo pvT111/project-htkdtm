@@ -1,12 +1,16 @@
 import csv
+import datetime
 import io
 import logging
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple
+from fastapi import HTTPException, status
 from supabase import Client
 
+from src.backend.api.dependencies import validate_uuid
 from src.backend.api.schemas.admin_bi import (
+    AdminListingStatusResponse,
     AnomalyListResponse,
     AnomalyListingDTO,
     AnomalyRecalculateResponse,
@@ -447,3 +451,40 @@ def export_market_anomalies_csv(
         ])
 
     return buffer.getvalue()
+
+
+def update_listing_active_status(
+    db: Client,
+    fact_id: str,
+    is_active: bool,
+) -> AdminListingStatusResponse:
+    """Quản trị viên ẩn hoặc khôi phục hiển thị một tin đăng rủi ro/bất thường."""
+    clean_fact_id = validate_uuid(fact_id, "fact_id")
+    existing = (
+        db.table("fact_rental_listings")
+        .select("fact_id, is_active, room_status")
+        .eq("fact_id", clean_fact_id)
+        .limit(1)
+        .execute()
+    )
+    if not existing.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Không tìm thấy tin đăng cần cập nhật trạng thái.",
+        )
+
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    new_room_status = "con_trong" if is_active else "het_han"
+    update_payload: Dict[str, Any] = {
+        "is_active": is_active,
+        "room_status": new_room_status,
+        "closed_at": None if is_active else now_iso,
+    }
+    db.table("fact_rental_listings").update(update_payload).eq("fact_id", clean_fact_id).execute()
+
+    return AdminListingStatusResponse(
+        fact_id=clean_fact_id,
+        is_active=is_active,
+        room_status=new_room_status,
+        message="Đã khôi phục hiển thị tin đăng." if is_active else "Đã ẩn tin đăng vi phạm khỏi thị trường.",
+    )

@@ -25,3 +25,35 @@ export async function recalculateMarketAnomalies() {
   });
   return data;
 }
+
+/**
+ * Tải xuống báo cáo danh sách tin bất thường dạng CSV (UTF-8 BOM)
+ */
+export async function exportMarketAnomaliesCsv({ minRiskScore = 25.0, limit = 200 } = {}) {
+  const response = await apiClient.get('/api/admin/anomalies/export', {
+    params: {
+      min_risk_score: minRiskScore,
+      limit,
+    },
+    responseType: 'blob',
+  });
+  const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `anomalies_report_${Date.now()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Quản trị viên ẩn hoặc khôi phục một tin đăng trực tiếp
+ */
+export async function updateAdminListingStatus(factId, isActive) {
+  const { data } = await apiClient.patch(`/api/admin/listings/${factId}/status`, {
+    is_active: isActive,
+  });
+  return data;
+}

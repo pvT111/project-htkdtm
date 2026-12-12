@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import { useSession } from '../contexts/SessionContext';
 import { fetchAdminReports, updateAdminReportStatus } from '../services/reportService';
-import { fetchMarketAnomalies, recalculateMarketAnomalies } from '../services/anomalyService';
+import {
+  exportMarketAnomaliesCsv,
+  fetchMarketAnomalies,
+  recalculateMarketAnomalies,
+  updateAdminListingStatus,
+} from '../services/anomalyService';
 import { formatExactVND } from '../utils/formatters';
 
 const STATUS_TABS = [
@@ -43,6 +48,8 @@ export function AdminPage() {
   const [minRiskScore, setMinRiskScore] = useState(25);
   const [isAnomaliesLoading, setIsAnomaliesLoading] = useState(false);
   const [isRecalculating, setIsRecalculating] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [togglingFactId, setTogglingFactId] = useState(null);
   const [feedbackMsg, setFeedbackMsg] = useState(null);
 
   // Tải danh sách báo cáo vi phạm
@@ -125,6 +132,55 @@ export function AdminPage() {
       });
     } finally {
       setIsRecalculating(false);
+    }
+  };
+
+  // Xuất CSV danh sách tin bất thường
+  const handleExportAnomaliesCsv = async () => {
+    setIsExportingCsv(true);
+    setFeedbackMsg(null);
+    try {
+      await exportMarketAnomaliesCsv({ minRiskScore, limit: 200 });
+      setFeedbackMsg({
+        type: 'success',
+        text: 'Đã tải xuống báo cáo danh sách tin bất thường (.csv).',
+      });
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'error',
+        text: err?.response?.data?.detail || 'Không thể xuất file CSV.',
+      });
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
+  // Ẩn / Khôi phục tin đăng trực tiếp từ bảng rà soát bất thường
+  const handleToggleListingStatus = async (factId, nextActive) => {
+    setTogglingFactId(factId);
+    setFeedbackMsg(null);
+    try {
+      const res = await updateAdminListingStatus(factId, nextActive);
+      setAnomaliesData((prev) => {
+        if (!prev?.items) return prev;
+        return {
+          ...prev,
+          items: prev.items.map((it) =>
+            it.fact_id === factId ? { ...it, is_active: res.is_active } : it
+          ),
+        };
+      });
+      setFeedbackMsg({
+        type: 'success',
+        text: res.message,
+      });
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'error',
+        text: err?.response?.data?.detail || 'Không thể cập nhật trạng thái tin đăng.',
+      });
+    } finally {
+      setTogglingFactId(null);
     }
   };
 
@@ -440,15 +496,26 @@ export function AdminPage() {
               </select>
             </div>
 
-            <button
-              type="button"
-              disabled={isRecalculating}
-              onClick={handleRecalculateAnomalies}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#134E4A] transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isRecalculating ? 'animate-spin' : ''}`} />
-              {isRecalculating ? 'Đang tính toán lại...' : 'Quét & Tính lại chỉ số thị trường'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isExportingCsv}
+                onClick={handleExportAnomaliesCsv}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-semibold text-[#0F766E] hover:bg-teal-100 transition-colors disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                {isExportingCsv ? 'Đang xuất...' : 'Xuất CSV'}
+              </button>
+              <button
+                type="button"
+                disabled={isRecalculating}
+                onClick={handleRecalculateAnomalies}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#134E4A] transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRecalculating ? 'animate-spin' : ''}`} />
+                {isRecalculating ? 'Đang tính toán lại...' : 'Quét & Tính lại chỉ số thị trường'}
+              </button>
+            </div>
           </div>
 
           {/* Danh sách tin có dấu hiệu bất thường */}
@@ -472,6 +539,7 @@ export function AdminPage() {
                       <th className="px-4 py-3 font-semibold">Giá & Diện tích</th>
                       <th className="px-4 py-3 font-semibold">Chênh lệch khu vực</th>
                       <th className="px-4 py-3 font-semibold">Dấu hiệu bất thường (Flags)</th>
+                      <th className="px-4 py-3 font-semibold text-right">Trạng thái & Xử lý</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -551,6 +619,42 @@ export function AdminPage() {
                                 {item.report_count} báo cáo vi phạm
                               </span>
                             )}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3 whitespace-nowrap text-right">
+                          <div className="flex flex-col items-end gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                item.is_active
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border border-slate-200'
+                              }`}
+                            >
+                              {item.is_active ? 'Đang hiển thị' : 'Đã ẩn'}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={togglingFactId === item.fact_id}
+                              onClick={() => handleToggleListingStatus(item.fact_id, !item.is_active)}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                                item.is_active
+                                  ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+                                  : 'bg-teal-50 text-[#0F766E] border border-teal-200 hover:bg-teal-100'
+                              }`}
+                            >
+                              {item.is_active ? (
+                                <>
+                                  <EyeOff className="h-3 w-3" />
+                                  {togglingFactId === item.fact_id ? 'Đang xử lý...' : 'Ẩn tin'}
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="h-3 w-3" />
+                                  {togglingFactId === item.fact_id ? 'Đang xử lý...' : 'Khôi phục'}
+                                </>
+                              )}
+                            </button>
                           </div>
                         </td>
                       </tr>

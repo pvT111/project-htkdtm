@@ -41,3 +41,14 @@ class AnomalyRecalculateResponse(BaseModel):
     low_risk_count: int
     avg_completeness_score: float
     message: str
+
+
+class AdminListingStatusUpdate(BaseModel):
+    is_active: bool
+
+
+class AdminListingStatusResponse(BaseModel):
+    fact_id: str
+    is_active: bool
+    room_status: str
+    message: str
