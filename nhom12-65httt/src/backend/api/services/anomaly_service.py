@@ -1,3 +1,5 @@
+import csv
+import io
 import logging
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
@@ -361,3 +363,53 @@ def list_market_anomalies(
         avg_risk_score=round(risk_sum / total, 2) if total else 0.0,
     )
     return AnomalyListResponse(summary=summary, items=items)
+
+
+def export_market_anomalies_csv(
+    db: Client,
+    min_risk_score: float = 25.0,
+    limit: int = 200,
+) -> str:
+    """Xuất danh sách tin đăng bất thường/rủi ro cao sang chuỗi CSV chuẩn UTF-8 BOM."""
+    result = list_market_anomalies(db=db, min_risk_score=min_risk_score, limit=limit)
+    buffer = io.StringIO()
+    buffer.write("\ufeff")
+    writer = csv.writer(buffer)
+    writer.writerow([
+        "fact_id",
+        "title",
+        "district",
+        "type_name",
+        "price",
+        "area",
+        "price_per_m2",
+        "price_diff_rate",
+        "completeness_score",
+        "risk_score",
+        "risk_level",
+        "risk_flags",
+        "report_count",
+        "is_active",
+        "original_url",
+    ])
+
+    for item in result.items:
+        writer.writerow([
+            item.fact_id,
+            item.title,
+            item.district or "",
+            item.type_name or "",
+            item.price,
+            item.area if item.area is not None else "",
+            item.price_per_m2 if item.price_per_m2 is not None else "",
+            item.price_diff_rate,
+            item.completeness_score,
+            item.risk_score,
+            item.risk_level,
+            " | ".join(item.risk_flags),
+            item.report_count,
+            item.is_active,
+            item.original_url or "",
+        ])
+
+    return buffer.getvalue()
