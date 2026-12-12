@@ -8,6 +8,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.backend.database.supabase_client import get_supabase_client, test_connection
+from src.backend.etl.embedding_service import backfill_listing_embeddings
 from src.backend.etl.pipeline import ETLPipeline
 from src.backend.scraper.chotot_scraper import ChototScraper
 from src.backend.scraper.phongtro123_scraper import Phongtro123Scraper
@@ -28,6 +29,7 @@ def main():
     parser.add_argument("--page", type=int, default=1, help="Trang bắt đầu cho Phongtro123")
     parser.add_argument("--target", type=int, default=None, help="Mục tiêu tổng số tin cần đạt trong Fact table (vd: 250)")
     parser.add_argument("--backfill", action="store_true", help="Làm giàu lại dữ liệu hiện có từ staging_raw_listings")
+    parser.add_argument("--backfill-embeddings", action="store_true", help="Sinh vector embedding 768 chiều cho các tin chưa có embedding")
     parser.add_argument("--check-active", type=int, default=0, help="Kiểm tra trạng thái còn/hết hạn của N tin đang active")
     parser.add_argument("--skip-gemini", action="store_true", help="Chạy ETL bằng Regex fallback, bỏ qua gọi API Gemini")
     parser.add_argument("--fast-pt123", action="store_true", help="Không truy cập trang chi tiết Phongtro123 (cào nhanh)")
@@ -49,6 +51,12 @@ def main():
         logger.info("Chạy Backfill làm giàu dữ liệu từ staging_raw_listings...")
         stats = pipeline.backfill_from_staging()
         print(f"Hoàn tất Backfill: {stats}")
+        return
+
+    if args.backfill_embeddings:
+        logger.info("Chạy Backfill vector embedding cho fact_rental_listings...")
+        stats = backfill_listing_embeddings(client)
+        print(f"Hoàn tất Backfill Embeddings: {stats}")
         return
 
     if args.check_active > 0:

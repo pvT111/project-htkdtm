@@ -166,11 +166,72 @@ def _sort_items(items: List[Dict[str, Any]], sort_by: str) -> List[Dict[str, Any
         return sorted(items, key=lambda x: x["estimated_total_cost"] or x["price"])
     if sort_by == "price_per_m2_asc":
         return sorted(items, key=lambda x: x["price_per_m2"] if x["price_per_m2"] is not None else float("inf"))
+    if sort_by == "matching_desc":
+        return sorted(items, key=lambda x: x.get("matching_score", 0), reverse=True)
     if sort_by == "trust_desc":
         return sorted(items, key=lambda x: (x["risk_score"], -x["completeness_score"]))
     if sort_by == "distance_asc":
         return sorted(items, key=lambda x: x["distance_to_target_km"] if x["distance_to_target_km"] is not None else float("inf"))
     return sorted(items, key=lambda x: x["created_at"] or "", reverse=True)
+
+
+def _matching_score(
+    item: Dict[str, Any],
+    q: Optional[str],
+    district: Optional[str],
+    ward: Optional[str],
+    property_type: Optional[str],
+    min_price: Optional[float],
+    max_price: Optional[float],
+    min_area: Optional[float],
+    max_area: Optional[float],
+    amenity_keys: List[str],
+    lat: Optional[float],
+    lon: Optional[float],
+    radius_km: Optional[float],
+) -> float:
+    """Rank matching listings with stated criteria and listing quality."""
+    criteria = []
+    price = item.get("price") or 0
+    area = item.get("area")
+    if min_price is not None or max_price is not None:
+        if min_price is not None and max_price is not None and max_price > min_price:
+            criteria.append(max(0.0, 1 - abs(price - (min_price + max_price) / 2) / ((max_price - min_price) / 2)))
+        elif max_price is not None:
+            criteria.append(min(1.0, max_price / max(price, 1)))
+        else:
+            criteria.append(min(1.0, price / max(min_price or 1, 1)))
+    if min_area is not None or max_area is not None:
+        if area is None:
+            criteria.append(0.0)
+        elif min_area is not None and max_area is not None and max_area > min_area:
+            criteria.append(max(0.0, 1 - abs(area - (min_area + max_area) / 2) / ((max_area - min_area) / 2)))
+        elif min_area is not None:
+            criteria.append(min(1.0, area / max(min_area * 1.5, 1)))
+        else:
+            criteria.append(min(1.0, (max_area or 0) / max(area, 1)))
+    if district or ward:
+        criteria.append(1.0)
+    if property_type:
+        criteria.append(1.0)
+    if q:
+        text = f"{item.get('title', '')} {item.get('district', '')} {item.get('ward', '')} {item.get('street', '')}".lower()
+        terms = [term for term in q.lower().split() if len(term) > 2]
+        criteria.append(sum(term in text for term in terms) / len(terms) if terms else 1.0)
+    if amenity_keys:
+        criteria.append(sum(bool(item.get(k if k.startswith("has_") else f"has_{k}")) for k in amenity_keys) / len(amenity_keys))
+    if lat is not None and lon is not None and radius_km:
+        distance = item.get("distance_to_target_km")
+        criteria.append(max(0.0, 1 - (float(distance or 0) / radius_km)))
+
+    quality = (
+        min(100.0, float(item.get("completeness_score") or 0)) * 0.45
+        + min(10.0, float(item.get("landlord_trust_score") or 0)) * 2.5
+        + (5.0 if item.get("is_verified_seller") else 0.0)
+        + max(0.0, 10.0 - float(item.get("risk_score") or 0) * 0.1)
+    )
+    criterion_score = sum(criteria) / len(criteria) * 70 if criteria else 40.0
+    return round(min(100.0, criterion_score + quality * 0.30), 1)
 
 
 def list_listings(
@@ -223,6 +284,10 @@ def list_listings(
     for row in rows:
         flat = flatten_fact_row(row, include_detail=bool(amenity_keys))
         if _matches_filters(flat, q, district, ward, property_type, amenity_keys, lat, lon, radius_km):
+            flat["matching_score"] = _matching_score(
+                flat, q, district, ward, property_type, min_price, max_price,
+                min_area, max_area, amenity_keys, lat, lon, radius_km,
+            )
             filtered.append(flat)
 
     sorted_items = _sort_items(filtered, sort_by)
@@ -253,6 +318,83 @@ def get_listing_detail(db: Client, fact_id: str) -> ListingDetailDTO:
     if not res.data:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy phòng trọ yêu cầu.")
     return ListingDetailDTO(**flatten_fact_row(res.data[0], include_detail=True))
+
+
+def get_listing_recommendations(
+    db: Client,
+    fact_id: str,
+    kind: str = "similar",
+    limit: int = 6,
+    source_snapshot: Optional[Dict[str, Any]] = None,
+) -> List[ListingCardDTO]:
+    """Rank active listings against a real listing for similar/alternative recommendations."""
+    clean_id = validate_uuid(fact_id, "fact_id")
+    if source_snapshot is not None:
+        source = source_snapshot
+    else:
+        source_res = (
+            db.table("fact_rental_listings")
+            .select(FACT_EMBEDDED_SELECT)
+            .eq("fact_id", clean_id)
+            .limit(1)
+            .execute()
+        )
+        if not source_res.data:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tin gốc để đề xuất.")
+        source = flatten_fact_row(source_res.data[0], include_detail=True)
+
+    query = (
+        db.table("fact_rental_listings")
+        .select(FACT_EMBEDDED_SELECT)
+        .eq("is_active", True)
+        .eq("is_duplicate", False)
+    )
+    candidates: List[Dict[str, Any]] = []
+    offset = 0
+    batch_size = 1000
+    while True:
+        batch = query.range(offset, offset + batch_size - 1).execute().data or []
+        candidates.extend(batch)
+        if len(batch) < batch_size:
+            break
+        offset += batch_size
+
+    amenity_fields = (
+        "has_air_conditioner", "has_water_heater", "has_washing_machine",
+        "has_private_bathroom", "has_elevator", "has_flexible_hours",
+        "has_refrigerator", "has_kitchen", "has_balcony", "has_parking",
+        "has_security", "has_mezzanine",
+    )
+    source_amenities = {key for key in amenity_fields if source.get(key)}
+    ranked: List[Dict[str, Any]] = []
+    for row in candidates:
+        item = flatten_fact_row(row, include_detail=True)
+        if item["fact_id"] == clean_id or item.get("room_status") in {"da_thue", "het_phong", "het_han", "da_go", "ngung_dang"}:
+            continue
+        price = float(item.get("price") or 0)
+        source_price = float(source.get("price") or 0)
+        price_score = max(0.0, 1.0 - abs(price - source_price) / max(source_price * 0.5, 1_000_000)) if source_price else 0.0
+        area = item.get("area")
+        source_area = source.get("area")
+        area_score = max(0.0, 1.0 - abs(float(area) - float(source_area)) / max(float(source_area) * 0.5, 5)) if area is not None and source_area else 0.0
+        district_score = float(bool(source.get("district") and item.get("district", "").casefold() == source["district"].casefold()))
+        ward_score = float(bool(source.get("ward") and item.get("ward", "").casefold() == source["ward"].casefold()))
+        location_score = district_score * 0.8 + ward_score * 0.2
+        type_score = float(item.get("type_code") == source.get("type_code"))
+        item_amenities = {key for key in amenity_fields if item.get(key)}
+        union = source_amenities | item_amenities
+        amenity_score = len(source_amenities & item_amenities) / len(union) if union else 0.5
+
+        if kind == "similar":
+            score = price_score * 25 + area_score * 20 + location_score * 20 + type_score * 20 + amenity_score * 15
+        else:
+            # Alternatives accept a wider price/area window and favor available rooms and nearby locations.
+            score = price_score * 25 + area_score * 20 + location_score * 25 + type_score * 15 + amenity_score * 15
+        item["matching_score"] = round(score, 1)
+        ranked.append(item)
+
+    ranked.sort(key=lambda item: (item["matching_score"], item.get("created_at") or ""), reverse=True)
+    return [ListingCardDTO(**item) for item in ranked[:limit]]
 
 
 def compare_listings(db: Client, ids: List[str]) -> CompareResponse:
