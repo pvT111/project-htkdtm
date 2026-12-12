@@ -2,6 +2,7 @@ import csv
 import io
 import logging
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple
 from supabase import Client
 
@@ -199,6 +200,7 @@ def recalculate_market_anomalies(db: Client) -> AnomalyRecalculateResponse:
         .select(
             "fact_id, title, description, price, area, price_per_m2, deposit_amount, "
             "electricity_cost, water_cost, images, is_promoted, is_duplicate, property_type_id, "
+            "completeness_score, price_diff_rate, risk_score, "
             "dim_location(district)"
         )
         .execute()
@@ -217,11 +219,11 @@ def recalculate_market_anomalies(db: Client) -> AnomalyRecalculateResponse:
     report_counts = _fetch_report_counts(db)
     group_avg, district_avg = _compute_area_benchmarks(rows)
 
-    updated = 0
     high_cnt = 0
     med_cnt = 0
     low_cnt = 0
     comp_total = 0.0
+    pending_updates: List[Tuple[str, Dict[str, Any]]] = []
 
     for r in rows:
         fid = str(r["fact_id"])
@@ -240,15 +242,47 @@ def recalculate_market_anomalies(db: Client) -> AnomalyRecalculateResponse:
         else:
             low_cnt += 1
 
+        old_comp = r.get("completeness_score")
+        old_diff = r.get("price_diff_rate")
+        old_risk = r.get("risk_score")
+        needs_update = (
+            old_comp is None
+            or old_diff is None
+            or old_risk is None
+            or round(float(old_comp), 2) != round(float(metrics["completeness_score"]), 2)
+            or round(float(old_diff), 2) != round(float(metrics["price_diff_rate"]), 2)
+            or round(float(old_risk), 2) != round(float(metrics["risk_score"]), 2)
+        )
+        if needs_update:
+            pending_updates.append((
+                fid,
+                {
+                    "completeness_score": metrics["completeness_score"],
+                    "price_diff_rate": metrics["price_diff_rate"],
+                    "risk_score": metrics["risk_score"],
+                },
+            ))
+
+    def _apply_update(item: Tuple[str, Dict[str, Any]]) -> bool:
+        fid_item, payload_item = item
         try:
-            db.table("fact_rental_listings").update({
-                "completeness_score": metrics["completeness_score"],
-                "price_diff_rate": metrics["price_diff_rate"],
-                "risk_score": metrics["risk_score"],
-            }).eq("fact_id", fid).execute()
-            updated += 1
+            db.table("fact_rental_listings").update(payload_item).eq("fact_id", fid_item).execute()
+            return True
         except Exception as e:
-            logger.warning("Không thể cập nhật anomaly metrics cho %s: %s", fid, e)
+            logger.warning("Không thể cập nhật anomaly metrics cho %s: %s", fid_item, e)
+            return False
+
+    updated = 0
+    if len(pending_updates) <= 3:
+        for item in pending_updates:
+            if _apply_update(item):
+                updated += 1
+    else:
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            futures = [executor.submit(_apply_update, item) for item in pending_updates]
+            for fut in as_completed(futures):
+                if fut.result():
+                    updated += 1
 
     avg_comp = round(comp_total / len(rows), 2)
     return AnomalyRecalculateResponse(
@@ -257,7 +291,7 @@ def recalculate_market_anomalies(db: Client) -> AnomalyRecalculateResponse:
         medium_risk_count=med_cnt,
         low_risk_count=low_cnt,
         avg_completeness_score=avg_comp,
-        message=f"Đã rà soát và cập nhật chỉ số bất thường cho {updated} tin đăng.",
+        message=f"Đã rà soát {len(rows)} tin đăng (cập nhật thay đổi cho {updated} tin).",
     )
 
 

@@ -20,6 +20,8 @@ export async function fetchMarketAnomalies({ minRiskScore = 25.0, limit = 50 } =
  * Kích hoạt backend rà soát và tính lại toàn bộ chỉ số bất thường trên thị trường
  */
 export async function recalculateMarketAnomalies() {
-  const { data } = await apiClient.post('/api/admin/anomalies/recalculate');
+  const { data } = await apiClient.post('/api/admin/anomalies/recalculate', null, {
+    timeout: 60000,
+  });
   return data;
 }
