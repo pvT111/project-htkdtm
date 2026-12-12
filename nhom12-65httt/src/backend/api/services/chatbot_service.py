@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 from supabase import Client
 
@@ -57,70 +58,147 @@ Cột bổ sung so với renter:
 
 
 KNOWN_UNIVERSITIES = [
-    ("bách khoa", "Bách Khoa"),
-    ("thủy lợi", "Thủy Lợi"),
-    ("kinh tế quốc dân", "Kinh Tế Quốc Dân"),
-    ("ngoại thương", "Ngoại Thương"),
-    ("giao thông vận tải", "Giao Thông Vận Tải"),
-    ("công nghiệp", "Công Nghiệp"),
-    ("bưu chính", "Bưu Chính"),
-    ("y hà nội", "Y Hà Nội"),
-    ("quốc gia", "Quốc Gia"),
-    ("sư phạm", "Sư Phạm"),
-    ("thương mại", "Thương Mại"),
-    ("kiến trúc", "Kiến Trúc"),
-    ("xây dựng", "Xây Dựng"),
-    ("mỏ địa chất", "Mỏ"),
-    ("học viện tài chính", "Tài Chính"),
-    ("ngân hàng", "Ngân Hàng"),
+    ("bach khoa", "Đại học Bách Khoa Hà Nội", ["%Bách Khoa%", "%HUST%"]),
+    ("thuy loi", "Đại học Thủy Lợi (TLU)", ["%Thủy Lợi%", "%Thuỷ Lợi%", "%TLU%"]),
+    ("kinh te quoc dan", "Đại học Kinh Tế Quốc Dân", ["%Kinh Tế Quốc Dân%", "%NEU%"]),
+    ("ngoai thuong", "Đại học Ngoại Thương", ["%Ngoại Thương%", "%FTU%"]),
+    ("giao thong van tai", "Đại học Giao Thông Vận Tải", ["%Giao Thông Vận Tải%", "%UTC%"]),
+    ("cong nghiep", "Đại học Công Nghiệp Hà Nội", ["%Công Nghiệp%", "%HaUI%"]),
+    ("buu chinh", "Học viện Bưu Chính Viễn Thông", ["%Bưu Chính%", "%PTIT%"]),
+    ("y ha noi", "Đại học Y Hà Nội", ["%Y Hà Nội%", "%HMU%"]),
+    ("quoc gia", "Đại học Quốc Gia Hà Nội", ["%Quốc Gia%", "%VNU%"]),
+    ("su pham", "Đại học Sư Phạm Hà Nội", ["%Sư Phạm%", "%HNUE%"]),
+    ("thuong mai", "Đại học Thương Mại", ["%Thương Mại%", "%TMU%"]),
+    ("kien truc", "Đại học Kiến Trúc Hà Nội", ["%Kiến Trúc%", "%HAU%"]),
+    ("xay dung", "Đại học Xây Dựng", ["%Xây Dựng%", "%HUCE%"]),
+    ("mo dia chat", "Đại học Mỏ - Địa Chất", ["%Mỏ%", "%HUMG%"]),
+    ("hoc vien tai chinh", "Học viện Tài Chính", ["%Tài Chính%", "%AOF%"]),
+    ("ngan hang", "Học viện Ngân Hàng", ["%Ngân Hàng%", "%HVNH%"]),
 ]
 
 KNOWN_DISTRICTS = [
-    "cầu giấy",
-    "đống đa",
-    "hai bà trưng",
-    "thanh xuân",
-    "ba đình",
-    "hoàn kiếm",
-    "hoàng mai",
-    "hà đông",
-    "nam từ liêm",
-    "bắc từ liêm",
-    "tây hồ",
-    "long biên",
-    "gia lâm",
-    "thanh trì",
-    "đông anh",
+    ("cau giay", "Cầu Giấy"),
+    ("dong da", "Đống Đa"),
+    ("hai ba trung", "Hai Bà Trưng"),
+    ("thanh xuan", "Thanh Xuân"),
+    ("ba dinh", "Ba Đình"),
+    ("hoan kiem", "Hoàn Kiếm"),
+    ("hoang mai", "Hoàng Mai"),
+    ("ha dong", "Hà Đông"),
+    ("nam tu liem", "Nam Từ Liêm"),
+    ("bac tu liem", "Bắc Từ Liêm"),
+    ("tay ho", "Tây Hồ"),
+    ("long bien", "Long Biên"),
+    ("gia lam", "Gia Lâm"),
+    ("thanh tri", "Thanh Trì"),
+    ("dong anh", "Đông Anh"),
 ]
 
+DETAIL_LISTING_COLUMNS = (
+    "fact_id, title, district, ward, street, nearest_university, distance_to_university_km, "
+    "price, area, price_per_m2, estimated_total_cost, type_name, poster_type, "
+    "has_air_conditioner, has_water_heater, has_washing_machine, has_elevator, has_private_bathroom"
+)
 
-def _extract_max_price_vnd(q: str) -> Optional[int]:
+
+def _strip_accents(text: str) -> str:
+    """Chuẩn hóa chữ thường không dấu (tránh lỗi khác kiểu gõ dấu như 'thuỷ' vs 'thủy')."""
+    normalized = unicodedata.normalize("NFD", (text or "").lower())
+    no_marks = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    return no_marks.replace("đ", "d")
+
+
+def _extract_max_price_vnd(q_ascii: str) -> Optional[int]:
     """Trích xuất ngưỡng giá tối đa từ câu hỏi tiếng Việt (vd: 'dưới 3 triệu', 'dưới 3.5tr')."""
-    match = re.search(r"(?:dưới|<=|không quá|tối đa|nhỏ hơn)\s*(\d+(?:[.,]\d+)?)\s*(?:triệu|tr|m)\b", q)
+    match = re.search(r"(?:duoi|<=|khong qua|toi da|nho hon)\s*(\d+(?:[.,]\d+)?)\s*(?:trieu|tr|m)\b", q_ascii)
     if match:
         val = float(match.group(1).replace(",", "."))
         return int(val * 1_000_000)
     return None
 
 
+def _extract_price_range_vnd(q_ascii: str) -> Optional[Tuple[int, int]]:
+    """Trích xuất khoảng giá (vd: 'trong khoảng 5 triệu', 'tầm 4 triệu', 'từ 3 đến 5 triệu')."""
+    between = re.search(r"tu\s*(\d+(?:[.,]\d+)?)\s*(?:den|toi|-)\s*(\d+(?:[.,]\d+)?)\s*(?:trieu|tr|m)\b", q_ascii)
+    if between:
+        low = int(float(between.group(1).replace(",", ".")) * 1_000_000)
+        high = int(float(between.group(2).replace(",", ".")) * 1_000_000)
+        return (min(low, high), max(low, high))
+
+    approx = re.search(r"(?:khoang|tam|quanh|xung quanh)\s*(\d+(?:[.,]\d+)?)\s*(?:trieu|tr|m)\b", q_ascii)
+    if approx:
+        center = int(float(approx.group(1).replace(",", ".")) * 1_000_000)
+        delta = 500_000
+        return (max(0, center - delta), center + delta)
+
+    return None
+
+
+def _extract_top_limit(q_ascii: str, default_limit: int = 10) -> int:
+    match = re.search(r"top\s*(\d+)", q_ascii)
+    if match:
+        return max(1, min(int(match.group(1)), 50))
+    return default_limit
+
+
+def _build_uni_ilike_clause(patterns: List[str]) -> str:
+    parts = [f"nearest_university ILIKE '{p}'" for p in patterns]
+    return "(" + " OR ".join(parts) + ")"
+
+
 def _generate_fallback_sql_and_insight(query: str, role: str) -> Tuple[str, str, str]:
     """Tạo câu truy vấn dự phòng thông minh theo ngữ cảnh & bộ lọc cụ thể từ câu hỏi."""
     q = (query or "").lower()
+    q_ascii = _strip_accents(q)
     tbl = "view_chatbot_admin_analytics" if role == "admin" else "view_chatbot_renter_listings"
     active_filter = "is_active = true AND COALESCE(is_duplicate, false) = false" if role == "admin" else "1 = 1"
 
+    is_chart_request = any(
+        k in q_ascii for k in ["bieu do", "ve bieu do", "tao bieu do", "chart", "truc quan"]
+    )
     is_search_intent = any(
-        k in q for k in ["tìm", "gợi ý", "danh sách", "cho tôi", "có phòng", "phòng nào", "thuê phòng", "liệt kê"]
+        k in q_ascii
+        for k in [
+            "tim",
+            "goi y",
+            "danh sach",
+            "cho toi",
+            "co phong",
+            "phong nao",
+            "thue phong",
+            "liet ke",
+            "gan nhat",
+            "re nhat",
+            "rong nhat",
+            "dat nhat",
+        ]
     )
-    is_stat_intent = any(
-        k in q for k in ["thống kê", "so sánh", "trung bình", "mặt bằng", "tổng số", "cơ cấu", "tỷ lệ", "xu hướng", "biến động"]
+    is_stat_intent = is_chart_request or any(
+        k in q_ascii
+        for k in [
+            "thong ke",
+            "so sanh",
+            "trung binh",
+            "mat bang",
+            "tong so",
+            "co cau",
+            "ty le",
+            "xu huong",
+            "bien dong",
+            "nguon cung",
+        ]
+    )
+    is_single_superlative = (
+        any(k in q_ascii for k in ["phong nao", "gan nhat", "re nhat", "rong nhat", "dat nhat", "thap nhat", "cao nhat"])
+        and not any(k in q_ascii for k in ["top ", "nhung phong", "cac phong", "danh sach"])
     )
 
-    matched_uni = next((label for kw, label in KNOWN_UNIVERSITIES if kw in q), None)
-    matched_district = next((d for d in KNOWN_DISTRICTS if d in q), None)
-    max_price = _extract_max_price_vnd(q)
+    matched_uni = next(((label, patterns) for kw, label, patterns in KNOWN_UNIVERSITIES if kw in q_ascii), None)
+    matched_district = next((label for kw, label in KNOWN_DISTRICTS if kw in q_ascii), None)
+    max_price = _extract_max_price_vnd(q_ascii)
+    price_range = _extract_price_range_vnd(q_ascii)
 
-    if any(k in q for k in ["rủi ro", "tin ảo", "lừa đảo", "báo cáo"]) and role == "admin":
+    if any(k in q_ascii for k in ["rui ro", "tin ao", "lua dao", "bao cao"]) and role == "admin":
         sql = f"""
         SELECT title, district, price, risk_score, report_count
         FROM {tbl}
@@ -130,37 +208,101 @@ def _generate_fallback_sql_and_insight(query: str, role: str) -> Tuple[str, str,
         """
         chart_type = "table"
         insight = "Thống kê danh sách các tin đăng có chỉ số rủi ro cao hoặc bị báo cáo vi phạm nhiều nhất."
-    elif matched_uni and (is_search_intent or not is_stat_intent):
-        conditions = [active_filter, f"nearest_university ILIKE '%{matched_uni}%'"]
-        if max_price:
+    elif is_chart_request and (matched_district or matched_uni or price_range or max_price):
+        conditions = [active_filter]
+        scope_parts = []
+        if matched_district:
+            conditions.append(f"district ILIKE '%{matched_district}%'")
+            scope_parts.append(f"quận {matched_district}")
+        if matched_uni:
+            uni_label, uni_patterns = matched_uni
+            conditions.append(_build_uni_ilike_clause(uni_patterns))
+            scope_parts.append(f"gần {uni_label}")
+        if price_range:
+            conditions.append(f"price BETWEEN {price_range[0]} AND {price_range[1]}")
+            scope_parts.append(f"giá từ {price_range[0] / 1_000_000:g}–{price_range[1] / 1_000_000:g} triệu")
+        elif max_price:
             conditions.append(f"price <= {max_price}")
+            scope_parts.append(f"giá dưới {max_price / 1_000_000:g} triệu")
+        limit_val = _extract_top_limit(q_ascii, default_limit=10)
         where_clause = " AND ".join(conditions)
         sql = f"""
-        SELECT title, district, nearest_university, distance_to_university_km, price, area, type_name
-        FROM {tbl}
-        WHERE {where_clause}
-        ORDER BY distance_to_university_km ASC NULLS LAST, price ASC
-        LIMIT 15
-        """
-        chart_type = "table"
-        price_note = f" với giá dưới {max_price // 1_000_000:,} triệu/tháng" if max_price else ""
-        insight = f"Danh sách phòng trọ gần khu vực Đại học {matched_uni}{price_note}, sắp xếp theo khoảng cách gần nhất và giá tăng dần."
-    elif matched_district and (is_search_intent or max_price or not is_stat_intent):
-        conditions = [active_filter, f"district ILIKE '%{matched_district}%'"]
-        if max_price:
-            conditions.append(f"price <= {max_price}")
-        where_clause = " AND ".join(conditions)
-        sql = f"""
-        SELECT title, district, ward, price, area, price_per_m2, type_name
+        SELECT LEFT(title, 35) AS room_name, price, area
         FROM {tbl}
         WHERE {where_clause}
         ORDER BY price ASC
-        LIMIT 15
+        LIMIT {limit_val}
         """
-        chart_type = "table"
-        price_note = f" giá dưới {max_price // 1_000_000:,} triệu/tháng" if max_price else ""
-        insight = f"Danh sách phòng cho thuê tại khu vực {matched_district.title()}{price_note}, sắp xếp theo giá thuê tăng dần."
-    elif any(k in q for k in ["đại học", "thủy lợi", "bách khoa", "kinh tế", "quốc gia", "sinh viên", "gần trường"]):
+        chart_type = "bar"
+        scope_text = ", ".join(scope_parts) if scope_parts else "Hà Nội"
+        insight = f"Biểu đồ so sánh giá thuê của top {limit_val} phòng tại {scope_text}."
+    elif matched_uni and not is_stat_intent and (is_search_intent or True):
+        uni_label, uni_patterns = matched_uni
+        conditions = [active_filter, _build_uni_ilike_clause(uni_patterns)]
+        if price_range:
+            conditions.append(f"price BETWEEN {price_range[0]} AND {price_range[1]}")
+        elif max_price:
+            conditions.append(f"price <= {max_price}")
+        where_clause = " AND ".join(conditions)
+        order_clause = "price ASC, distance_to_university_km ASC NULLS LAST" if "re nhat" in q_ascii else "distance_to_university_km ASC NULLS LAST, price ASC"
+        limit_val = 1 if is_single_superlative else 5
+        sql = f"""
+        SELECT {DETAIL_LISTING_COLUMNS}
+        FROM {tbl}
+        WHERE {where_clause}
+        ORDER BY {order_clause}
+        LIMIT {limit_val}
+        """
+        chart_type = "listing"
+        price_note = f" với giá dưới {max_price / 1_000_000:g} triệu/tháng" if max_price else ""
+        if limit_val == 1:
+            insight = f"Dưới đây là thông tin chi tiết phòng phù hợp nhất gần {uni_label}{price_note}:"
+        else:
+            insight = f"Danh sách {limit_val} phòng trọ chi tiết gần {uni_label}{price_note}, sắp xếp theo khoảng cách gần nhất:"
+    elif matched_district and not is_stat_intent:
+        conditions = [active_filter, f"district ILIKE '%{matched_district}%'"]
+        if price_range:
+            conditions.append(f"price BETWEEN {price_range[0]} AND {price_range[1]}")
+        elif max_price:
+            conditions.append(f"price <= {max_price}")
+        where_clause = " AND ".join(conditions)
+        if "rong nhat" in q_ascii:
+            order_clause = "area DESC NULLS LAST, price ASC"
+        elif "dat nhat" in q_ascii or "cao nhat" in q_ascii:
+            order_clause = "price DESC"
+        else:
+            order_clause = "price ASC"
+        limit_val = 1 if is_single_superlative else 5
+        sql = f"""
+        SELECT {DETAIL_LISTING_COLUMNS}
+        FROM {tbl}
+        WHERE {where_clause}
+        ORDER BY {order_clause}
+        LIMIT {limit_val}
+        """
+        chart_type = "listing"
+        price_note = f" giá dưới {max_price / 1_000_000:g} triệu/tháng" if max_price else ""
+        if limit_val == 1:
+            insight = f"Dưới đây là thông tin chi tiết phòng nổi bật nhất tại khu vực {matched_district}{price_note}:"
+        else:
+            insight = f"Danh sách {limit_val} phòng cho thuê chi tiết tại khu vực {matched_district}{price_note}:"
+    elif is_search_intent and not is_stat_intent and (max_price or is_single_superlative):
+        conditions = [active_filter]
+        if max_price:
+            conditions.append(f"price <= {max_price}")
+        where_clause = " AND ".join(conditions)
+        order_clause = "area DESC NULLS LAST" if "rong nhat" in q_ascii else ("price DESC" if "dat nhat" in q_ascii else "price ASC")
+        limit_val = 1 if is_single_superlative else 5
+        sql = f"""
+        SELECT {DETAIL_LISTING_COLUMNS}
+        FROM {tbl}
+        WHERE {where_clause}
+        ORDER BY {order_clause}
+        LIMIT {limit_val}
+        """
+        chart_type = "listing"
+        insight = "Thông tin chi tiết phòng cho thuê phù hợp nhất theo tiêu chí bạn yêu cầu:"
+    elif any(k in q_ascii for k in ["dai hoc", "thuy loi", "bach khoa", "kinh te", "quoc gia", "sinh vien", "gan truong"]):
         sql = f"""
         SELECT nearest_university, COUNT(*) AS total_listings, ROUND(AVG(price)) AS avg_price, ROUND(AVG(price_per_m2)) AS avg_price_per_m2
         FROM {tbl}
@@ -273,36 +415,50 @@ def _resolve_chart_type(
 ) -> str:
     """Chuẩn hóa loại biểu đồ phù hợp nhất theo ngữ cảnh câu hỏi và cấu trúc dữ liệu trả về."""
     q = (user_query or "").lower()
+    q_ascii = _strip_accents(q)
     cols_lower = {c.lower() for c in columns}
-    valid_types = ("bar", "line", "pie", "table")
+    valid_types = ("bar", "line", "pie", "table", "listing")
     chart = suggested if suggested in valid_types else "table"
 
     if not rows:
         return "table"
 
-    # Nếu người dùng yêu cầu đích danh loại biểu đồ
-    if any(k in q for k in ["biểu đồ tròn", "pie chart", "dạng tròn"]):
+    # Ưu tiên 1: Người dùng chủ động yêu cầu vẽ/tạo biểu đồ hoặc hiển thị dạng bảng
+    if any(k in q_ascii for k in ["bieu do tron", "pie chart", "dang tron"]):
         return "pie"
-    if any(k in q for k in ["biểu đồ đường", "line chart", "dạng đường"]):
+    if any(k in q_ascii for k in ["bieu do duong", "line chart", "dang duong"]):
         return "line"
-    if any(k in q for k in ["biểu đồ cột", "bar chart", "dạng cột"]):
+    if any(k in q_ascii for k in ["bieu do cot", "bar chart", "dang cot"]):
         return "bar"
-    if any(k in q for k in ["dạng bảng", "hiển thị bảng"]):
+    if any(k in q_ascii for k in ["dang bang", "hien thi bang"]):
         return "table"
+    if any(k in q_ascii for k in ["bieu do", "ve bieu do", "tao bieu do", "chart"]):
+        if cols_lower & TIME_COLUMN_NAMES:
+            return "line"
+        if any(k in q_ascii for k in ["ty le", "co cau", "phan tram", "phan khuc"]) and len(rows) <= 10:
+            return "pie"
+        return chart if chart in ("bar", "line", "pie") else "bar"
 
-    # Danh sách tin đăng chi tiết (có tiêu đề phòng hoặc link) -> luôn hiển thị bảng
-    if "title" in cols_lower or "original_url" in cols_lower or len(rows) == 1:
+    # Ưu tiên 2: Kết quả trả về phòng trọ cụ thể (có fact_id + title và không phải bảng rủi ro admin) -> thẻ chi tiết phòng
+    if "fact_id" in cols_lower and "title" in cols_lower and "risk_score" not in cols_lower:
+        return "listing"
+
+    # Danh sách tin đăng chi tiết (có tiêu đề phòng hoặc link) -> không vẽ biểu đồ
+    if "title" in cols_lower or "original_url" in cols_lower:
+        return "listing" if "risk_score" not in cols_lower and "report_count" not in cols_lower else "table"
+
+    if len(rows) == 1:
         return "table"
 
     # Dữ liệu chuỗi thời gian hoặc hỏi xu hướng/biến động -> biểu đồ đường (line)
-    if any(k in q for k in ["xu hướng", "biến động", "theo tháng", "theo ngày", "theo quý", "theo thời gian"]) or (
+    if any(k in q_ascii for k in ["xu huong", "bien dong", "theo thang", "theo ngay", "theo quy", "theo thoi gian"]) or (
         cols_lower & TIME_COLUMN_NAMES
     ):
         return "line"
 
     # Hỏi cơ cấu / tỷ lệ / phân bổ / phân khúc / chính chủ vs môi giới với ít danh mục -> biểu đồ tròn (pie)
     if (
-        any(k in q for k in ["tỷ lệ", "cơ cấu", "phần trăm", "phân bổ", "phân khúc", "chính chủ", "môi giới"])
+        any(k in q_ascii for k in ["ty le", "co cau", "phan tram", "phan bo", "phan khuc", "chinh chu", "moi gioi"])
         and len(rows) <= 10
     ):
         return "pie"
@@ -338,21 +494,27 @@ class ChatbotService:
             "Nhiệm vụ:\n"
             "1. Viết đúng 1 câu lệnh SELECT PostgreSQL hợp lệ, trả lời ĐÚNG TRỌNG TÂM câu hỏi người dùng.\n"
             "2. CHỈ SỬ DỤNG chính xác tên cột có trong Schema bên dưới (tuyệt đối không tự bịa cột như address, room_type, listing_id, landlord_phone).\n"
-            "3. Phân biệt rõ 2 loại câu hỏi:\n"
-            "   - Nếu người dùng muốn TÌM PHÒNG / GỢI Ý PHÒNG cụ thể (ví dụ: 'tìm phòng trọ gần Đại học Bách Khoa', 'phòng quận Cầu Giấy dưới 3 triệu'):\n"
-            "     + Bắt buộc lọc WHERE theo đúng trường/quận/giá/tiện ích được hỏi (dùng ILIKE '%...%' cho nearest_university, district, title).\n"
+            "3. Phân biệt rõ 3 loại câu hỏi:\n"
+            "   - LOẠI 1 — NGƯỜI DÙNG CHỦ ĐỘNG YÊU CẦU TẠO / VẼ BIỂU ĐỒ (có từ khóa 'biểu đồ', 'vẽ', 'chart', ví dụ: 'tạo biểu đồ top 10 phòng giá khoảng 5 triệu ở quận Đống Đa'):\n"
+            "     + BẮT BUỘC trả về dạng biểu đồ ('bar', 'line' hoặc 'pie'), TUYỆT ĐỐI KHÔNG dùng 'listing'.\n"
+            "     + Chỉ SELECT 2-3 cột gọn để vẽ biểu đồ đẹp (ví dụ: LEFT(title, 35) AS room_name, price, area) và tuân thủ đúng số lượng (top 10 -> LIMIT 10) và khoảng giá ('khoảng 5 triệu' -> price BETWEEN 4500000 AND 5500000).\n"
+            "   - LOẠI 2 — TÌM PHÒNG CỤ THỂ / CHI TIẾT (KHÔNG có từ khóa 'biểu đồ', ví dụ: 'phòng nào gần đại học thủy lợi nhất', 'tìm phòng trọ gần Đại học Bách Khoa', 'phòng rẻ nhất quận Cầu Giấy dưới 3 triệu'):\n"
+            "     + Bắt buộc lọc WHERE đúng trường/quận/giá/tiện ích được hỏi (dùng ILIKE '%...%' cho nearest_university, district; chú ý 'Thủy Lợi' cần viết (nearest_university ILIKE '%Thủy Lợi%' OR nearest_university ILIKE '%Thuỷ Lợi%' OR nearest_university ILIKE '%TLU%')).\n"
             "     + Với role 'admin', thêm điều kiện is_active = true AND COALESCE(is_duplicate, false) = false khi tìm phòng cho thuê.\n"
-            "     + Trả về danh sách phòng cụ thể (SELECT title, district, nearest_university, distance_to_university_km, price, area, type_name...) với chart_type = 'table', KHÔNG GROUP BY thống kê chung chung.\n"
-            "   - Nếu người dùng hỏi THỐNG KÊ / SO SÁNH / TỔNG QUAN / XU HƯỚNG: dùng GROUP BY, AVG, COUNT phù hợp.\n"
+            f"     + Bắt buộc SELECT đầy đủ các cột chi tiết phòng: {DETAIL_LISTING_COLUMNS}.\n"
+            "     + Nếu hỏi 1 phòng duy nhất ('phòng nào ... nhất', 'gần ... nhất', 'rẻ nhất', 'rộng nhất') dùng LIMIT 1; nếu tìm danh sách gợi ý dùng LIMIT 5.\n"
+            "     + Bắt buộc đặt chart_type = 'listing' (KHÔNG GROUP BY thống kê chung, KHÔNG vẽ biểu đồ).\n"
+            "   - LOẠI 3 — THỐNG KÊ / SO SÁNH / TỔNG QUAN / XU HƯỚNG: dùng GROUP BY, AVG, COUNT và chọn 'bar', 'line', 'pie' hoặc 'table'.\n"
             "4. Luôn đặt alias rõ ràng bằng tiếng Anh không dấu (ví dụ: avg_price, total_listings, district).\n"
-            "5. Chọn ĐÚNG loại biểu đồ trực quan ('bar', 'line', 'pie', 'table') — KHÔNG mặc định chọn 'bar' cho mọi câu hỏi:\n"
+            "5. Chọn ĐÚNG loại biểu đồ trực quan ('listing', 'bar', 'line', 'pie', 'table') — KHÔNG mặc định chọn 'bar' cho mọi câu hỏi:\n"
+            "   - 'listing': BẮT BUỘC dùng cho câu hỏi tìm phòng cụ thể / chi tiết phòng.\n"
             "   - 'pie': BẮT BUỘC dùng khi hỏi về tỷ lệ, cơ cấu, phần trăm, phân bổ nguồn cung, phân khúc giá (price_segment), chính chủ vs môi giới (poster_type), loại hình phòng (<= 8 danh mục).\n"
             "   - 'line': BẮT BUỘC dùng khi hỏi xu hướng, biến động giá/nguồn cung theo thời gian (full_date, month, quarter, year). Khi GROUP BY theo thời gian, hãy tạo 1 cột nhãn thời gian duy nhất (ví dụ: TO_CHAR(full_date, 'YYYY-MM') AS month_label).\n"
-            "   - 'table': Dùng cho danh sách phòng cụ thể, tin rủi ro cao, hoặc bảng nhiều cột chi tiết.\n"
+            "   - 'table': Dùng cho danh sách tin rủi ro cao/báo cáo vi phạm hoặc bảng tổng hợp nhiều cột.\n"
             "   - 'bar': Dùng khi so sánh giá trị giữa các quận, các trường đại học hoặc top danh mục.\n"
             "6. Đưa ra 1-2 câu nhận định ngắn gọn (Insight) giải thích ý nghĩa dữ liệu bằng tiếng Việt.\n"
             "7. Phản hồi ĐÚNG định dạng JSON sau:\n"
-            '{\n  "sql": "SELECT ...",\n  "chart_type": "bar|line|pie|table",\n  "insight": "..."\n}'
+            '{\n  "sql": "SELECT ...",\n  "chart_type": "listing|bar|line|pie|table",\n  "insight": "..."\n}'
         )
 
         user_prompt = f"Schema:\n{table_desc}\n\nCâu hỏi của người dùng: {query}"

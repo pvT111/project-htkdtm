@@ -18,7 +18,7 @@ class ChatbotQueryRequest(BaseModel):
 class ChatbotQueryResponse(BaseModel):
     query: str
     sql: str
-    chart_type: Literal["bar", "line", "pie", "table"]
+    chart_type: Literal["bar", "line", "pie", "table", "listing"]
     columns: List[str]
     rows: List[Dict[str, Any]]
     total_rows: int
