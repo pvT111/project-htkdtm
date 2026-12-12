@@ -34,8 +34,10 @@ const DEFAULT_WELCOME_MESSAGE = {
     'Xin chào! Tôi là Trợ lý BI Phân tích thị trường nhà thuê Hà Nội. Bạn có thể hỏi tôi về giá thuê, nguồn cung các quận, biến động thị trường hoặc bất kỳ chỉ số kinh doanh nào!',
 };
 
-function getChatStorageKey(sessionId) {
-  return `smartrent_bi_chat_${sessionId || 'default'}`;
+function getChatStorageKey(sessionId, userId, isAdmin) {
+  const roleTag = isAdmin ? 'admin' : 'renter';
+  const userTag = userId || 'guest';
+  return `smartrent_bi_chat_${roleTag}_${userTag}_${sessionId || 'default'}`;
 }
 
 function loadMessagesFromStorage(storageKey) {
@@ -50,9 +52,10 @@ function loadMessagesFromStorage(storageKey) {
 }
 
 export function ChatAssistantDrawer({ open, onClose }) {
-  const { sessionId, isAdmin } = useSession();
-  const storageKey = getChatStorageKey(sessionId);
+  const { sessionId, user, isAdmin } = useSession();
+  const storageKey = getChatStorageKey(sessionId, user?.user_id, isAdmin);
   const [messages, setMessages] = useState(() => loadMessagesFromStorage(storageKey));
+  const prevStorageKeyRef = useRef(storageKey);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -62,6 +65,12 @@ export function ChatAssistantDrawer({ open, onClose }) {
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
+    if (prevStorageKeyRef.current !== storageKey) {
+      prevStorageKeyRef.current = storageKey;
+      setMessages(loadMessagesFromStorage(storageKey));
+      setExpandedSqlIds(new Set());
+      return;
+    }
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-30)));
     } catch {

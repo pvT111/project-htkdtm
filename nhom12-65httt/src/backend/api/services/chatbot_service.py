@@ -3,6 +3,7 @@ import logging
 import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
+from fastapi import HTTPException, status
 from supabase import Client
 
 from src.backend.config.settings import settings
@@ -466,6 +467,40 @@ def _resolve_chart_type(
     return chart
 
 
+ADMIN_ONLY_QUERY_KEYWORDS = [
+    "rui ro",
+    "risk_score",
+    "tin ao",
+    "lua dao",
+    "bao cao vi pham",
+    "bi bao cao",
+    "report_count",
+    "pending_report",
+    "listing_reports",
+    "tin da an",
+    "user_profiles",
+    "mat khau",
+    "password",
+    "password_hash",
+]
+
+
+def _check_rbac_query_intent(user_query: str, role: str) -> None:
+    """Chặn sớm các câu hỏi truy vấn dữ liệu quản trị/nhạy cảm nếu người dùng không phải Admin."""
+    if role == "admin":
+        return
+    q_ascii = _strip_accents(user_query)
+    if any(kw in q_ascii for kw in ADMIN_ONLY_QUERY_KEYWORDS):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Từ chối truy cập (RBAC): Câu hỏi này liên quan đến dữ liệu quản trị rủi ro, "
+                "báo cáo vi phạm hoặc thông tin nội bộ chỉ dành cho Quản trị viên (Admin). "
+                "Vui lòng đăng nhập tài khoản Admin để truy vấn."
+            ),
+        )
+
+
 class ChatbotService:
     def __init__(self):
         self.api_key = (settings.GEMINI_API_KEY or "").strip()
@@ -563,7 +598,9 @@ class ChatbotService:
         return []
 
     def process_query(self, db: Client, user_query: str, role: str = "renter") -> ChatbotQueryResponse:
-        """Quy trình toàn diện: Chuyển ngôn ngữ tự nhiên -> SQL -> AST Guard -> Thực thi DB -> Trả kết quả."""
+        """Quy trình toàn diện: Kiểm tra RBAC -> Chuyển ngôn ngữ tự nhiên -> SQL -> AST Guard -> Thực thi DB -> Trả kết quả."""
+        _check_rbac_query_intent(user_query, role)
+
         used_ai = False
         if self.is_ai_available:
             raw_sql, chart_type, insight = self._call_gemini_text_to_sql(user_query, role)

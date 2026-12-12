@@ -49,6 +49,15 @@ export function SessionProvider({ children }) {
   const logout = () => {
     localStorage.removeItem('smartrent_token');
     localStorage.removeItem('smartrent_user');
+    try {
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith('smartrent_bi_chat_')) {
+          sessionStorage.removeItem(k);
+        }
+      });
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage
+    }
     setUser(null);
   };
 
